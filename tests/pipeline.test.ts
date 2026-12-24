@@ -1,0 +1,159 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { describe, expect, it } from "vitest";
+import type { RecipeModel, Reply } from "../src/core/claude";
+import type { Fault } from "../src/core/faults";
+import { parseRecipe } from "../src/core/pipeline";
+import type { Extraction, Ingredient, Repair, Servings } from "../src/core/schema";
+import { ingredient, servings } from "./helpers";
+
+const RECIPE = "2 lbs ground beef, 1 onion diced, zest of 1 lemon plus the juice. Serves 4.";
+const BEEF = ingredient();
+const ONION = ingredient({ index: 1, name: "onion", amount: 1, unit: null, source_text: "1 onion diced" });
+const FOUR = servings({ value: 4, source_text: "Serves 4" });
+
+const usage = { input: 1000, output: 1000, cacheRead: 0, cacheWrite: 0 }; // $0.012
+const reply = <T>(data: T | null, stopReason = "end_turn"): Reply<T> => ({ data, stopReason, usage });
+const extraction = (ingredients: Ingredient[], s: Servings = FOUR) => reply<Extraction>({ ingredients, servings: s, not_ingredients: [] });
+const repair = (over: Partial<Repair>) => reply<Repair>({ fixes: [], merged_away: [], servings: null, ...over });
+
+/** Plays back replies in order and records what it was asked. */
+function script(replies: (Reply<Extraction> | Reply<Repair> | Error)[], maxCost = 0.01) {
+  const calls: { kind: string; input: unknown }[] = [];
+  const next = (kind: string, input: unknown) => {
+    calls.push({ kind, input });
+    const r = replies.shift();
+    if (!r) throw new Error("the script has no more replies");
+    if (r instanceof Error) throw r;
+    return r;
+  };
+  const model: RecipeModel = {
+    extract: async (_, errors) => next("extract", errors) as Reply<Extraction>,
+    repair: async (_, items) => next("repair", items) as Reply<Repair>,
+    maxCost: { extract: () => maxCost, repair: () => maxCost },
+  };
+  return { model, calls };
+}
+
+const run = (model: RecipeModel, over: { fault?: Fault; maxUsd?: number } = {}) =>
+  parseRecipe(RECIPE, { model, maxUsd: 1, log: () => {}, ...over });
+
+describe("retry loop", () => {
+  it("makes one call when everything passes", async () => {
+    const { model, calls } = script([extraction([BEEF, ONION])]);
+    const result = await run(model);
+    expect(calls).toHaveLength(1);
+    expect(result.ingredients.map((i) => i.status)).toEqual(["ok", "ok"]);
+    expect(result.needsLook).toEqual([]);
+    expect(result.totalUsd).toBeCloseTo(0.012);
+  });
+
+  it("sends back only the failing entry, with the checker's own words", async () => {
+    const { model, calls } = script([extraction([{ ...BEEF, unit: "smidgen" }, ONION]), repair({ fixes: [BEEF] })]);
+    const result = await run(model);
+    expect(calls[1]).toMatchObject({ kind: "repair", input: [{ target: 0, errors: [expect.stringContaining("smidgen")] }] });
+    expect(calls[1].input).toHaveLength(1);
+    expect(result.ingredients.map((i) => [i.name, i.status, i.passedOn])).toEqual([
+      ["ground beef", "fixed_on_retry", 2],
+      ["onion", "ok", 1],
+    ]);
+    expect(result.attempts.map((a) => a.errorsAfter.length)).toEqual([1, 0]);
+  });
+
+  it("stops after two retries and lists the entry for a person", async () => {
+    const bad = { ...BEEF, unit: "smidgen" };
+    const { model, calls } = script([extraction([bad, ONION]), repair({ fixes: [bad] }), repair({ fixes: [bad] })]);
+    const result = await run(model);
+    expect(calls).toHaveLength(3);
+    expect(result.needsLook).toMatchObject([{ target: 0, attempts: 3, reason: "checker", last: { unit: "smidgen" } }]);
+    expect(result.ingredients.map((i) => i.name)).toEqual(["onion"]);
+    expect(result.totalUsd).toBeCloseTo(0.036);
+  });
+
+  it("retries guessed servings, then treats them as unknown", async () => {
+    const guess = servings({ value: 6, source_text: null });
+    const { model } = script([extraction([BEEF], guess), repair({ servings: guess }), repair({ servings: guess })]);
+    const result = await run(model);
+    expect(result.needsLook).toMatchObject([{ target: "servings" }]);
+    expect(result.servings.value).toBeNull();
+  });
+
+  it("ignores entries it did not ask for and notices missing ones", async () => {
+    const { model } = script([
+      extraction([{ ...BEEF, amount: 9 }, ONION]),
+      repair({ fixes: [{ ...ONION, name: "shallot" }] }),
+      repair({ fixes: [BEEF] }),
+    ]);
+    const result = await run(model);
+    expect(result.ingredients.map((i) => i.name)).toEqual(["ground beef", "onion"]);
+    expect(result.attempts[1].errorsAfter[0].failures.map((f) => f.rule)).toContain("NOT_RETURNED");
+  });
+});
+
+describe("duplicates", () => {
+  const zest = ingredient({ index: 0, name: "lemon zest", amount: 1, unit: null, source_text: "zest of 1 lemon plus the juice" });
+  const juice = { ...zest, index: 1, name: "lemon juice" };
+  it("lets the model merge two entries into one", async () => {
+    const { model } = script([extraction([zest, juice]), repair({ fixes: [{ ...zest, name: "lemon" }], merged_away: [1] })]);
+    const result = await run(model);
+    expect(result.ingredients.map((i) => i.name)).toEqual(["lemon"]);
+    expect(result.needsLook).toEqual([]);
+  });
+  it("does not let the model drop an entry that has no duplicate", async () => {
+    const { model } = script([extraction([{ ...BEEF, amount: 9 }]), repair({ merged_away: [0] }), repair({ merged_away: [0] })]);
+    expect((await run(model)).needsLook).toHaveLength(1);
+  });
+});
+
+describe("unusable replies", () => {
+  it("reads the whole recipe again after a cut-off or empty answer", async () => {
+    const { model, calls } = script([reply<Extraction>(null, "max_tokens"), extraction([]), extraction([BEEF])]);
+    const result = await run(model);
+    expect(calls.map((c) => c.kind)).toEqual(["extract", "extract", "extract"]);
+    expect(result.ingredients).toHaveLength(1);
+    expect(result.attempts.map((a) => a.stopReason)).toEqual(["max_tokens", "end_turn", "end_turn"]);
+  });
+  it("does not retry a refusal", async () => {
+    const { model, calls } = script([reply<Extraction>(null, "refusal")]);
+    expect((await run(model)).needsLook).toMatchObject([{ target: "recipe", reason: "refusal" }]);
+    expect(calls).toHaveLength(1);
+  });
+  it("keeps what passed when a retry cannot reach the API", async () => {
+    const { model } = script([extraction([{ ...BEEF, unit: "smidgen" }, ONION]), new Anthropic.APIConnectionError({ message: "offline" })]);
+    const result = await run(model);
+    expect(result.ingredients.map((i) => i.name)).toEqual(["onion"]);
+    expect(result.needsLook).toMatchObject([{ target: 0, reason: "api_error" }]);
+  });
+  it("reports an API error on the first call to the caller", async () => {
+    const { model } = script([new Anthropic.APIConnectionError({ message: "offline" })]);
+    await expect(run(model)).rejects.toThrow("offline");
+  });
+});
+
+describe("spend cap", () => {
+  it("does not start a call that could pass the cap", async () => {
+    const { model, calls } = script([extraction([{ ...BEEF, unit: "smidgen" }])], 0.02);
+    const result = await run(model, { maxUsd: 0.03 });
+    expect(calls).toHaveLength(1);
+    expect(result.needsLook).toMatchObject([{ target: 0, reason: "budget" }]);
+  });
+  it("makes no call at all when the cap is below one call", async () => {
+    const { model, calls } = script([], 0.02);
+    expect((await run(model, { maxUsd: 0.001 })).needsLook).toMatchObject([{ target: "recipe", reason: "budget" }]);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("injected faults", () => {
+  it("damages only the first answer, and says so in the log", async () => {
+    for (const fault of ["unit", "amount", "quote"] as const) {
+      const { model } = script([extraction([BEEF, ONION]), repair({ fixes: [BEEF] })]);
+      const result = await run(model, { fault });
+      expect(result.ingredients[0].status).toBe("fixed_on_retry");
+      expect(result.attempts.map((a) => a.faultInjected)).toEqual([fault, null]);
+    }
+  });
+  it("can damage every answer", async () => {
+    const { model } = script([extraction([BEEF]), repair({ fixes: [BEEF] }), repair({ fixes: [BEEF] })]);
+    expect((await run(model, { fault: "always" })).needsLook).toHaveLength(1);
+  });
+});
