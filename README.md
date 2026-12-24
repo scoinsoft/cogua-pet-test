@@ -2,7 +2,7 @@
 
 Paste a messy recipe and get back clean ingredients: name, amount, unit, alternative, and the exact words each one came from. An AI does the reading. A checker made of plain rules decides whether to believe it.
 
-When an entry fails the checker, the AI gets the error and tries again, twice at most. That makes three AI calls per recipe in the worst case. Whatever still fails goes on a "needs a look" list.
+When an entry fails the checker, the AI gets the error and tries again, twice at most. That makes three AI calls per recipe in the worst case. "2 tries max" could also mean two calls in total; that is `MAX_RETRIES = 1` in `src/core/limits.ts`. Whatever still fails goes on a "needs a look" list.
 
 ## Run it
 
@@ -41,7 +41,7 @@ recipe ─> AI ─> checker ─> passed ─────────────�
 - `src/app/view.ts` turns a result into what the page says. The parts of the page are in `src/app/components`.
 - `design-system/recipe-reader/MASTER.md` holds the design rules: colours, type, spacing, states and phone layouts.
 
-Each try is logged as one line of JSON on the server and shown at the bottom of the page: what failed, what the AI was told, tokens, time and cost.
+Each try is logged as one line of JSON on the server and shown at the bottom of the page: what failed, what the AI was told, tokens, time and cost. Under `npm run dev` the page also has a **Test the checker** menu that plants an error in the first ingredient, to show the retry on demand. A production build hides the menu, and the server ignores the setting.
 
 ### What the checker enforces
 
@@ -81,18 +81,18 @@ If the recipe doesn't say how many it serves, the page asks and keeps scaling of
 | One retry | $0.009 to $0.015 | $0.0004 to $0.0009 |
 | Two retries, ends on "needs a look" | $0.011 to $0.021 | $0.0008 to $0.0010 |
 
-The rules for the AI are the same for every recipe, so the API caches them for a few minutes and charges less for them. The retry rows come from eval runs, some with planted errors, and from a few messier recipes. Their upper ends are runs where little or nothing was cached. A longer recipe costs more.
+The rules for the AI are the same for every recipe, so the API caches them for a few minutes and charges less for them. The log shows how many tokens were read from the cache and how many were written to it. A write costs a quarter more than plain input, and a read costs far less. The retry rows come from eval runs, some with planted errors, and from a few messier recipes. Their upper ends are runs where little or nothing was cached. A longer recipe costs more.
 
 ## Eval result
 
 | Model | Plain runs | Ingredients right | Servings right | Cost of a run |
 |---|---|---|---|---|
-| Sonnet 5.6 | 3 | 17 of 17 every time | 3 of 3 every time | $0.017 to $0.034 |
-| Haiku 5.5 | 6 | 15 to 17 of 17, most often 16 | 3 of 3 every time | $0.0013 to $0.0023 |
+| Sonnet 5.6 | 5 | 17 of 17 every time | 3 of 3 every time | $0.017 to $0.034 |
+| Haiku 5.5 | 10 | 15 to 17 of 17, most often 16 | 3 of 3 every time | $0.0013 to $0.0026 |
 
 These runs use the current prompt. The latest report for each model is in `eval/last-run.<model>.txt`.
 
-**Why Sonnet is the default:** Haiku costs 13 to 16 times less, but it usually reads "half a box of spaghetti (8oz)" as half a box instead of 8 oz. Both are in the text, so the checker accepts the answer and nobody is warned. It also shortens a name now and then, such as "crushed tomatoes" to "tomatoes".
+**Why Sonnet is the default:** Haiku costs 13 to 19 times less, but in 8 of 10 runs it read "half a box of spaghetti (8oz)" as half a box instead of 8 oz. Both are in the text, so the checker accepts the answer and nobody is warned. It also shortens a name now and then, such as "crushed tomatoes" to "tomatoes".
 
 Three short recipes are a small test. They show that the known traps are handled, not that every recipe will be. On messier text the checker did find real mistakes. For "salt and pepper to taste" the AI used the same quote for both, and fixed it on the second try.
 
