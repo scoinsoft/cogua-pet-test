@@ -20,7 +20,7 @@ Fixing entries comes second because it does two jobs. It rescues the user, and i
 - Native apps. The page works on a phone.
 - Passwords, teams and an admin panel. I'll use the database directly.
 
-If I fall behind, the queue goes first, then saved results. The spend limits, the eval and the off switch stay.
+If I fall behind, saved results go first, then the 5,000 step. The spend limits, the eval and the off switch stay.
 
 ## How I know it's working
 
@@ -30,15 +30,16 @@ If I fall behind, the queue goes first, then saved results. The spend limits, th
 | Does it know when it's unsure? | Recipes with a "needs a look" entry | under 10% | Look at which rule fires most |
 | Do people come back? | Users who read a second recipe within 7 days | over 30% | Talk to 5 who didn't |
 | Is it fast? | Time for 95% of recipes | under 15 s | Show results as they pass |
-| Can we afford it? | Cost per recipe, and today's spend against the limit | under $0.03 | Try a cheaper model on the eval |
+| Can we afford it? | Cost per recipe, and today's spend against the limit | under $0.02 | Try a cheaper model on the eval |
 
 The goals are starting guesses. I'll reset them after week 1 with real numbers.
 
-**Budget:** 10,000 users reading 4 recipes a month at $0.02 is about $800 a month in AI calls. I'd set the Console limit at $1,500 and an alert at half of it.
+**Budget:** 10,000 users reading 4 recipes a month at $0.01 is about $400 a month in AI calls. I'd set the Console limit at $1,000 and an alert at half of it.
 
 ## Biggest risks
 
 - **I'm the only engineer.** Nothing is released on a Friday. The off switch and the restore steps are written down, so someone else can use them.
+- **The AI account's rate limit is too low.** I already hit it by running ten evals at once. I'd ask for a higher limit in week 1, and the queue in week 3 smooths out the peaks.
 - **The AI service goes down.** Pasted recipes are saved and read later, and the page says so.
 - **Real recipes are messier than the test ones.** That is what week 2 is for.
 

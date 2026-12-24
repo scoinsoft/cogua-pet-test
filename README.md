@@ -67,9 +67,22 @@ If the recipe doesn't say how many it serves, the page asks and keeps scaling of
 
 ## Cost per recipe
 
-**About $0.01 to $0.02 when the first answer passes. This is an estimate, not a measurement.** `npm run eval` prints the real figure for each recipe.
+**About half a cent, or one cent when the prompt is not cached yet.** Measured on Claude Sonnet 5.6 on 23 December 2026:
 
-The estimate assumes about 1,500 to 2,000 tokens in and 700 to 1,500 out, at $2 and $10 per million. Output includes the model's thinking, which is billed and is the least certain part. Each retry adds roughly the same again or less, since it covers only the failed entries. The fixed part of the prompt is cached, so repeated calls within a few minutes pay less for input.
+| Case | Cost per recipe |
+|---|---|
+| Passes first time, prompt cached | $0.005 to $0.007 |
+| Passes first time, first call after a quiet spell | about $0.011 |
+| One retry | about $0.010 to $0.012 |
+| Two retries, ends on "needs a look" | about $0.014 |
+
+The rules for the AI are the same for every recipe, so the API caches them for a few minutes and charges less for them. The retry rows are averages of eval runs with planted errors. A longer recipe costs more.
+
+## Eval result
+
+All 17 ingredients and all 3 servings answers were right in each of the 4 plain runs that finished. The latest report is in `eval/last-run.txt`. Two more runs stopped with a rate limit error, because I had started too many at once.
+
+Three short recipes are a small test. They show that the known traps are handled, not that every recipe will be. On messier text the checker did find real mistakes. For "salt and pepper to taste" the AI used the same quote for both, and fixed it on the second try.
 
 ## How I'd cap AI spend
 
