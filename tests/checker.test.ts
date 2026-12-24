@@ -125,6 +125,76 @@ describe("amounts", () => {
     expect(errors({ ...carrots, amount: 2, amount_max: 3 }, recipe)).toEqual([]);
     expect(errors({ ...carrots, amount: 3, amount_max: 2 }, recipe)).toEqual(["AMOUNT_INVALID"]);
   });
+
+  const quoted = (source_text: string, amount: number | null, unit: string | null = null, amount_max: number | null = null) =>
+    errors({ name: "food", source_text, amount, unit, amount_max }, source_text);
+
+  it.each([
+    ["two and a half cups cooked rice", 2.5, "cup"],
+    ["one and a quarter cups milk", 1.25, "cup"],
+    ["half a dozen eggs", 6, null],
+    ["three quarters of a cup sugar", 0.75, "cup"],
+    ["two-thirds cup milk", 0.67, "cup"],
+    ["a third of a cup oil", 0.33, "cup"],
+    ["a cup and a half of flour", 1.5, "cup"],
+    ["1 and 1/2 cups sugar", 1.5, "cup"],
+    ["two dozen eggs", 24, null],
+    ["2 1/2 dozen oysters", 30, null],
+    ["twenty-four oysters", 24, null],
+    ["thirteen olives", 13, null],
+    ["a couple of eggs", 2, null],
+    ["a 14-oz can tomatoes", 1, "can"],
+    ["three quarter-pound patties", 3, null],
+    ["one half-pint jar cream", 1, "jar"],
+    ["one and a half-pound lobster", 1, null],
+    ["twenty four-ounce cans tomato sauce", 20, "can"],
+    ["2 chicken breast halves", 2, null],
+    ["1 can and half the juice", 1, "can"],
+    ["half-and-half to taste", null, null],
+  ])("accepts %j as %j %j", (text, amount, unit) => {
+    expect(quoted(text, amount, unit)).toEqual([]);
+  });
+  it("accepts worded ranges", () => {
+    expect(quoted("2 to 3 dozen clams", 24, null, 36)).toEqual([]);
+    expect(quoted("one to one and a half cups stock", 1, "cup", 1.5)).toEqual([]);
+  });
+  it.each([
+    ["two and a half cups cooked rice", 2, "cup"],
+    ["two and a half cups cooked rice", 0.5, "cup"],
+    ["half a dozen eggs", 12, null],
+    ["two dozen eggs", 2, null],
+    ["three quarters of a cup sugar", 3, "cup"],
+    ["twenty-four oysters", 4, null],
+    ["a few sprigs thyme", 1, "sprig"],
+    ["1 can and half the juice", 1.5, "can"],
+    ["2 eggs and half a lemon", 2.5, null],
+    ["1 cup flour and 1/2 cup sugar", 1.5, "cup"],
+    ["2, and half a lemon", 2.5, null],
+    ["a carrot and a half onion", 1.5, null],
+  ])("rejects %j as %j %j", (text, amount, unit) => {
+    expect(quoted(text, amount, unit)).toEqual(["AMOUNT_NOT_IN_TEXT"]);
+  });
+  it.each(["a dozen eggs", "a third of a cup oil", "half a lemon", "thirteen olives"])("rejects null for %j", (text) => {
+    expect(quoted(text, null)).toEqual(["AMOUNT_MISSING"]);
+  });
+  it("lists the combined numbers, rounded", () => {
+    const message = (source_text: string, amount: number) =>
+      checkIngredient(ingredient({ source_text, amount, unit: "cup" }), source_text)[0].message;
+    expect(message("two and a half cups cooked rice", 2)).toContain("The numbers there are: 2.5.");
+    expect(message("1/3 cup milk", 3)).toContain("The numbers there are: 0.333.");
+  });
+
+  // The free stand-in for the eval: a right answer must never be sent back.
+  it.each(SAMPLES.map((s) => [s.id, s.text] as const))("accepts the gold answers of %s", (id, text) => {
+    const gold = JSON.parse(readFileSync(`eval/gold/${id}.json`, "utf8")) as {
+      ingredients: (Partial<Ingredient> & { source_text: string })[];
+    };
+    const altText: Record<string, string> = { "chili powder": "2 if you like it hot", garlic: "1 1/2 tsp jarred" };
+    for (const { name, amount, amount_max, unit, alternative, source_text } of gold.ingredients) {
+      const alt = alternative ? { ...alternative, text: altText[name!] } : null;
+      expect(errors({ name, amount, amount_max: amount_max ?? null, unit, source_text, alternative: alt }, text)).toEqual([]);
+    }
+  });
 });
 
 describe("units", () => {
@@ -137,6 +207,13 @@ describe("units", () => {
   });
   it("rejects a unit without an amount", () => {
     expect(errors({ name: "salt", amount: null, unit: "pinch", source_text: "pinch of salt" }, PANCAKES)).toEqual(["UNIT_WITHOUT_AMOUNT"]);
+  });
+  it("offers only answers that pass", () => {
+    const message = (source_text: string, unit: string) =>
+      checkIngredient(ingredient({ source_text, amount: null, unit }), source_text).find((f) => f.rule === "UNIT_WITHOUT_AMOUNT")?.message;
+    expect(message("2 tbsp oil", "tbsp")).toBe('unit is "tbsp" but amount is null. Set amount to the number in "2 tbsp oil" (2).');
+    expect(message("pinch of salt", "pinch")).toContain("Set amount to 1, or set unit to null");
+    expect(message("salt to taste", "pinch")).toContain("Set unit to null too.");
   });
   it("writes the standard form back", () => {
     expect(canonicalise(ingredient({ unit: "lbs" })).unit).toBe("lb");
@@ -168,6 +245,30 @@ describe("alternatives", () => {
   it("rejects a misread quantity and a quote of the whole line", () => {
     expect(errors({ ...garlic, alternative: { text: "1 1/2 tsp jarred", amount: 5.5, unit: "tsp" } }, PASTA)).toEqual(["ALTERNATIVE_INVALID"]);
     expect(errors({ ...garlic, alternative: { text: garlic.source_text, amount: 1.5, unit: "tsp" } }, PASTA)).toEqual(["ALTERNATIVE_INVALID"]);
+  });
+
+  // The model used to swap one of these mistakes for the other until its tries ran out.
+  describe("a substitute without a quantity", () => {
+    const source_text = "2 tbsp cornflour (cornstarch for the americans)";
+    const messages = (amount: number | null, unit: string | null) =>
+      checkIngredient(
+        ingredient({ name: "cornflour", unit: "tbsp", source_text, alternative: { text: "cornstarch for the americans", amount, unit } }),
+        source_text,
+      ).filter(isError).map((f) => f.message);
+
+    it("passes with both null", () => expect(messages(null, null)).toEqual([]));
+    it("is told so from either wrong answer", () => {
+      const both = "alternative.amount and alternative.unit must both be null.";
+      expect(messages(1, null)).toEqual([expect.stringContaining(both)]);
+      expect(messages(2, "tbsp")).toEqual([expect.stringContaining(both)]);
+      expect(messages(null, "tbsp")).toEqual([expect.stringContaining("Set alternative.unit to null too.")]);
+    });
+  });
+  it("asks for a longer quote when the number was left out of it", () => {
+    const source_text = "1 tbsp chili powder (2 if you like it hot)";
+    const alternative = { text: "if you like it hot", amount: 2, unit: "tbsp" };
+    const [failure] = checkIngredient(ingredient({ name: "chili powder", amount: 1, unit: "tbsp", source_text, alternative }), CHILI);
+    expect(failure.message).toContain("alternative.text must include it");
   });
 });
 
@@ -205,6 +306,35 @@ describe("servings", () => {
     expect(rules({ value: 4, source_text: "Serves 4" }, "Serves 4.5")).toEqual(["SERVINGS_SOURCE"]);
     expect(rules({ value: 4, source_text: "Serves 4" }, "Serves 4\n1/2 cup butter")).toEqual([]);
     expect(rules({ value: 4, source_text: "Serves 4" }, "Soup. Serves 4.")).toEqual([]);
+  });
+  it("reads worded numbers", () => {
+    const makes = (amount: number, unit: string, source_text = "Makes two dozen cookies") => rules({ yield: { amount, unit }, source_text }, source_text);
+    expect(makes(24, "cookies")).toEqual([]);
+    expect(makes(2, "dozen cookies")).toEqual([]);
+    expect(makes(2, "cookies")).toEqual(["SERVINGS_SOURCE"]);
+    expect(makes(2, "dozens")).toEqual([]);
+    expect(makes(24, "dozen cookies")).toEqual(["SERVINGS_SOURCE"]);
+    expect(makes(24, "dozens")).toEqual(["SERVINGS_SOURCE"]);
+    expect(makes(18, "rolls", "Makes a dozen and a half")).toEqual([]);
+    expect(rules({ value: 6, source_text: "Feeds half a dozen" }, "Feeds half a dozen.")).toEqual([]);
+    expect(rules({}, "Soup. Serves twenty.")).toEqual(["SERVINGS_SOURCE"]);
+  });
+  it("does not take a serving suggestion for a number of servings", () => {
+    expect(rules({}, "2 eggs. Serve with a third of the sauce.")).toEqual([]);
+    expect(rules({}, "2 eggs. Serve with half a lemon.")).toEqual([]);
+  });
+  it("does not take a time for a number of servings", () => {
+    for (const text of ["Serve within thirty minutes.", "Serve within 30 minutes.", "Serve in 5 to 10 minutes.", "Makes great leftovers after 2 days."]) {
+      expect(rules({}, text)).toEqual([]);
+    }
+    for (const text of ["Makes 12 mini muffins.", "Ready in 30 minutes, serves 4.", "Serves 4 after 10 minutes of resting.", "Serves 12"]) {
+      expect(rules({}, text)).toEqual(["SERVINGS_SOURCE"]);
+    }
+  });
+  it("tells the model which amount goes with a dozen", () => {
+    const source_text = "Makes two dozen cookies";
+    const [failure] = checkServings(servings({ yield: { amount: 24, unit: "dozen cookies" }, source_text }), source_text);
+    expect(failure.message).toContain("The unit already says dozen, so the amount must be: 2.");
   });
   it("rejects a range that is upside down", () => {
     expect(rules({ value: 8, max: 6, source_text: "Serves 6-8" }, CHILI)).toEqual(["SERVINGS_SOURCE"]);

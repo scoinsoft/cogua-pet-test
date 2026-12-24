@@ -49,6 +49,15 @@ describe("retry loop", () => {
     expect(result.totalUsd).toBeCloseTo(0.012);
   });
 
+  it("accepts a worded fraction on the first try", async () => {
+    const text = "two and a half cups cooked rice";
+    const rice = ingredient({ name: "rice", amount: 2.5, unit: "cup", source_text: text });
+    const { model, calls } = script([extraction([rice], servings())]);
+    const result = await parseRecipe(text, { model, maxUsd: 1, log: () => {} });
+    expect(calls).toHaveLength(1);
+    expect(result.needsLook).toEqual([]);
+  });
+
   it("sends back only the failing entry, with the checker's own words", async () => {
     const { model, calls } = script([extraction([{ ...BEEF, unit: "smidgen" }, ONION]), repair({ fixes: [BEEF] })]);
     const result = await run(model);

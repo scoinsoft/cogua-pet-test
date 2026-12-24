@@ -1,5 +1,5 @@
 import { norm } from "./normalize";
-import { digitTokens, includesNumber, numericTokens, NUMBER_WORDS } from "./numbers";
+import { COUNT_WORDS, digitTokens, formatTokens, includesNumber, numericTokens, startsWithQuantity } from "./numbers";
 import type { Ingredient, RuleFailure, RuleId, Servings } from "./schema";
 import { canonUnit, isMeasureWord, unitAppearsIn, UNIT_NAMES } from "./units";
 
@@ -85,56 +85,66 @@ function checkSource(field: string, quote: string, recipe: string): RuleFailure[
   ];
 }
 
-function checkQuantity(
-  q: { amount: number | null; amount_max: number | null; unit: string | null },
-  amountText: string,
-  unitText: string,
-): RuleFailure[] {
+type Quantity = { amount: number | null; amount_max: number | null; unit: string | null };
+
+/** `main` is given for an alternative, whose quantity may lean on the main one. */
+function checkQuantity(q: Quantity, amountText: string, main?: Ingredient): RuleFailure[] {
   const failures: RuleFailure[] = [];
   const tokens = numericTokens(amountText);
+  const p = main ? "alternative." : "";
+  const quote = show(amountText);
+
+  /** What to do when the text holds no number at all. */
+  const noNumber = (value: number) =>
+    main && value !== main.amount && includesNumber(numericTokens(main.source_text), value)
+      ? `If ${value} belongs to the alternative, alternative.text must include it. Otherwise ${p}amount and ${p}unit must both be null.`
+      : `There is no number there, so ${p}amount and ${p}unit must both be null.`;
 
   for (const [field, value] of [["amount", q.amount], ["amount_max", q.amount_max]] as const) {
     if (value === null) continue;
     if (!isPositive(value)) {
-      failures.push(error("AMOUNT_INVALID", `${field} must be a number above 0 or null, got ${show(value)}.`));
+      failures.push(error("AMOUNT_INVALID", `${p}${field} must be a number above 0 or null, got ${show(value)}.`));
     } else if (!includesNumber(tokens, value)) {
-      failures.push(
-        error(
-          "AMOUNT_NOT_IN_TEXT",
-          `${field} ${value} is not in ${show(amountText)}. ` +
-            (tokens.length > 0
-              ? `The numbers there are: ${tokens.join(", ")}.`
-              : "There is no quantity there, so it must be null."),
-        ),
-      );
+      const why =
+        field === "amount_max" && !tokens.some((t) => t > (q.amount ?? 0))
+          ? `${p}amount_max must be null.`
+          : tokens.length > 0 ? `The numbers there are: ${formatTokens(tokens)}.` : noNumber(value);
+      failures.push(error("AMOUNT_NOT_IN_TEXT", `${p}${field} ${value} is not in ${quote}. ${why}`));
     }
   }
   if (q.amount_max !== null && (q.amount === null || q.amount_max <= q.amount)) {
-    failures.push(error("AMOUNT_INVALID", `amount_max ${q.amount_max} must be above amount, or null when there is no range.`));
+    failures.push(error("AMOUNT_INVALID", `${p}amount_max ${q.amount_max} must be above ${p}amount, or null when there is no range.`));
   }
 
-  const firstWord = wordsOf(amountText)[0] ?? "";
-  if (q.amount === null && (digitTokens(amountText).length > 0 || NUMBER_WORDS.includes(firstWord))) {
-    failures.push(error("AMOUNT_MISSING", `amount is null but ${show(amountText)} contains a quantity (${tokens.join(", ")}).`));
+  const isMissing = q.amount === null && (digitTokens(amountText).length > 0 || startsWithQuantity(amountText));
+  if (isMissing) {
+    failures.push(error("AMOUNT_MISSING", `${p}amount is null but ${quote} contains a quantity (${formatTokens(tokens)}).`));
   }
 
   if (q.unit !== null) {
     const unit = canonUnit(q.unit);
+    const unitText = main ? `${main.source_text} ${amountText}` : amountText;
     if (unit === null) {
       failures.push(
         error(
           "UNIT_UNKNOWN",
-          `unit ${show(q.unit)} is not a real unit. Use one of: ${UNIT_NAMES.join(", ")}. ` +
+          `${p}unit ${show(q.unit)} is not a real unit. Use one of: ${UNIT_NAMES.join(", ")}. ` +
             `Use null when things are only counted, as in "2 eggs".`,
         ),
       );
     } else if (!unitAppearsIn(unit, unitText)) {
-      failures.push(error("UNIT_NOT_IN_TEXT", `unit ${show(q.unit)} is not in ${show(unitText)}. Do not convert or assume units.`));
+      const shown = main && norm(main.source_text).includes(norm(amountText)) ? main.source_text : unitText;
+      failures.push(error("UNIT_NOT_IN_TEXT", `${p}unit ${show(q.unit)} is not in ${show(shown)}. Do not convert or assume units.`));
     }
     if (q.amount === null) {
-      failures.push(
-        error("UNIT_WITHOUT_AMOUNT", `unit is ${show(q.unit)} but amount is null. Give the amount, or set unit to null and describe it in note.`),
-      );
+      // Each case names an answer that passes, or the model swaps one mistake
+      // for the other until the tries run out.
+      let advice = `${quote} gives no quantity for it. Set ${p}unit to null too.`;
+      if (isMissing) advice = `Set ${p}amount to the number in ${quote} (${formatTokens(tokens)}).`;
+      else if (tokens.length > 0 && unit !== null && unitAppearsIn(unit, amountText)) {
+        advice = `Set ${p}amount to ${formatTokens(tokens)}, or set ${p}unit to null${main ? "" : " and put the wording in note"}.`;
+      }
+      failures.push(error("UNIT_WITHOUT_AMOUNT", `${p}unit is ${show(q.unit)} but ${p}amount is null. ${advice}`));
     }
   }
   return failures;
@@ -159,7 +169,7 @@ export function checkIngredient(ing: Ingredient, recipe: string): RuleFailure[] 
   const failures = [
     ...checkSource("source_text", ing.source_text, recipe),
     ...checkName(ing.name, ing.source_text),
-    ...checkQuantity(ing, ing.source_text, ing.source_text),
+    ...checkQuantity(ing, ing.source_text),
   ];
 
   const alt = ing.alternative;
@@ -168,14 +178,12 @@ export function checkIngredient(ing: Ingredient, recipe: string): RuleFailure[] 
       ...checkSource("alternative.text", alt.text, recipe),
       // "1 tbsp chili powder (2 if you like it hot)": the unit of the second
       // quantity is stated only once, so it is looked up in the whole quote.
-      ...checkQuantity({ ...alt, amount_max: null }, alt.text, `${ing.source_text} ${alt.text}`),
+      ...checkQuantity({ ...alt, amount_max: null }, alt.text, ing),
     ];
     if (norm(alt.text) === norm(ing.source_text)) {
       altFailures.push(error("ALTERNATIVE_INVALID", "alternative.text must be only the alternative, not the whole source_text."));
     }
-    failures.push(
-      ...altFailures.map((f) => error("ALTERNATIVE_INVALID", f.message.startsWith("alternative") ? f.message : `alternative: ${f.message}`)),
-    );
+    failures.push(...altFailures.map((f) => error("ALTERNATIVE_INVALID", f.message)));
   }
 
   const nameWords = wordsOf(ing.name);
@@ -212,7 +220,9 @@ export function checkDuplicates(pending: Ingredient[], accepted: Ingredient[] = 
   return failures;
 }
 
-const NUMBER = `(?:\\d|\\b(?:${NUMBER_WORDS.join("|")})\\b)`;
+// "Serve within 30 minutes" and "serve in 5 to 10 minutes" are not servings.
+const NOT_TIME = "(?![\\w-]*(?:\\s*(?:to|or)\\s+\\w+)?[\\s-]*(?:min(?:ute)?s?|h(?:ou)?rs?|days?|weeks?|seconds?|degrees?)\\b)";
+const NUMBER = `(?:(?<!\\d)\\d+|\\b(?:${COUNT_WORDS.join("|")})\\b)${NOT_TIME}`;
 const SERVINGS_RE = new RegExp(
   `\\b(?:serves?|servings?|makes|yields?|feeds)\\b[^.\\n]*?${NUMBER}[^.\\n]*|\\d+\\s*(?:servings|portions)\\b`,
   "i",
@@ -235,10 +245,19 @@ export function checkServings(s: Servings, recipe: string): RuleFailure[] {
 
   const failures: RuleFailure[] = [];
   const tokens = numericTokens(s.source_text);
+  // "Makes two dozen cookies" is 24 cookies or 2 "dozen cookies".
+  const countsDozens = /\bdoz(?:ens?)?\b/i.test(s.yield?.unit ?? "");
+  const yields = countsDozens ? tokens.map((t) => t / 12) : tokens;
   for (const [field, n] of [["value", s.value], ["max", s.max], ["yield.amount", s.yield?.amount ?? null]] as const) {
     if (n === null) continue;
     if (!isPositive(n)) failures.push(bad(`servings ${field} must be above 0, got ${n}.`));
-    else if (!includesNumber(tokens, n)) failures.push(bad(`servings ${field} ${n} is not in ${show(s.source_text)}.`));
+    else if (!includesNumber(field === "yield.amount" ? yields : tokens, n)) {
+      const numbers =
+        field === "yield.amount" && countsDozens && tokens.length > 0
+          ? ` The unit already says dozen, so the amount must be: ${formatTokens(yields)}.`
+          : tokens.length > 0 ? ` The numbers there are: ${formatTokens(tokens)}.` : "";
+      failures.push(bad(`servings ${field} ${n} is not in ${show(s.source_text)}.${numbers}`));
+    }
   }
   if (s.max !== null && (s.value === null || s.max <= s.value)) {
     failures.push(bad(`servings max ${s.max} must be above value, or null when there is no range.`));
