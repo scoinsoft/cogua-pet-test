@@ -37,6 +37,9 @@ recipe ─> AI ─> checker ─> passed ─────────────�
 - `src/core/models.ts` lists the models and their prices.
 - `src/core/checker.ts` holds the rules. It is plain code with no AI in it.
 - `src/core/pipeline.ts` runs the retries, the spend cap and the log.
+- `src/core/locate.ts` finds the quoted words in the pasted recipe, so the page can mark them.
+- `src/app/view.ts` turns a result into what the page says. The parts of the page are in `src/app/components`.
+- `design-system/recipe-reader/MASTER.md` holds the design rules: colours, type, spacing, states and phone layouts.
 
 Each try is logged as one line of JSON on the server and shown at the bottom of the page: what failed, what the AI was told, tokens, time and cost.
 

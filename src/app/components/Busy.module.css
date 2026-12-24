@@ -1,0 +1,26 @@
+.busy {
+  display: grid;
+  gap: var(--s3);
+  min-height: 6rem;
+  align-content: start;
+}
+.track {
+  height: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.bar {
+  width: 30%;
+  height: 100%;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: slide 1.6s ease-in-out infinite alternate;
+  }
+}
+@keyframes slide {
+  to {
+    transform: translateX(233%);
+  }
+}

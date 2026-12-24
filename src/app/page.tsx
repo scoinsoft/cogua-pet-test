@@ -1,28 +1,98 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { Fault } from "@/core/faults";
-import { DEFAULT_MODEL, MODEL_IDS, MODELS, type ModelId } from "@/core/models";
-import { SAMPLES } from "@/core/samples";
-import { formatAmount, formatQuantity, scaleIngredient } from "@/core/scale";
-import type { CheckedIngredient, NeedsLook, ParseResult, Servings, Target } from "@/core/schema";
+import { MAX_RECIPE_CHARS } from "@/core/limits";
+import { DEFAULT_MODEL, type ModelId } from "@/core/models";
+import { Busy } from "./components/Busy";
+import { RecipePanel } from "./components/RecipePanel";
+import { Result } from "./components/Result";
+import type { Links } from "./components/ui";
+import ui from "./components/ui.module.css";
 import styles from "./page.module.css";
+import { outcomeText, rowsOf, segmentsOf, type Reading } from "./view";
 
-const usd = (n: number) => `$${n.toFixed(4)}`;
+const NONE: ReadonlySet<string> = new Set();
 
 export default function Home() {
   const [recipe, setRecipe] = useState("");
   const [model, setModel] = useState<ModelId>(DEFAULT_MODEL);
   const [fault, setFault] = useState<Fault | "">("");
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ParseResult | null>(null);
+  const [reading, setReading] = useState<Reading | null>(null);
+  /** The box is open, even when its text is the text that was read. */
+  const [editing, setEditing] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  /** What to focus once the box and the marked copy have changed places. */
+  const wantsFocus = useRef<RefObject<HTMLElement | null> | null>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    wantsFocus.current?.current?.focus();
+    wantsFocus.current = null;
+  }, [editing]);
+
+  const view = useMemo(() => {
+    if (!reading) return null;
+    const rows = rowsOf(reading.data);
+    const segments = segmentsOf(reading.sourceText, rows, reading.data.servings);
+    return { rows, segments, placed: new Set(segments.flatMap((s) => s.keys)), outcome: outcomeText(reading.data, rows) };
+  }, [reading]);
+
+  const current = reading !== null && recipe === reading.sourceText;
+  const showMarks = current && !editing;
+  const links: Links = { placed: view?.placed ?? NONE, marked: showMarks && view ? view.placed : NONE, active, setActive };
+
+  // Take the reader to the result, unless they went on to do something else.
+  const outcome = view?.outcome;
+  useEffect(() => {
+    if (!reading || !outcome) return;
+    const at = document.activeElement;
+    if (at === null || at === document.body || at === submitRef.current) {
+      setStatus("");
+      const heading = headingRef.current;
+      heading?.focus({ preventScroll: true });
+      // Beside the recipe it is already in view. Below it, on a phone, it is not.
+      const top = heading?.getBoundingClientRect().top ?? 0;
+      if (top < 0 || top > window.innerHeight / 2) heading?.scrollIntoView({ block: "start" });
+    } else {
+      setStatus(outcome);
+    }
+  }, [reading, outcome]);
+
+  function openBox(text: string) {
+    setRecipe(text);
+    setEditing(true);
+    setMissing(false);
+    // The box is not on the page until the next render.
+    wantsFocus.current = boxRef;
+  }
+
+  function fail(message: string) {
+    setError(message);
+    // The wait is over, and the next one must be a change to be announced.
+    setStatus("");
+  }
 
   async function read(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
+    if (!recipe.trim() || recipe.length > MAX_RECIPE_CHARS) {
+      setMissing(true);
+      boxRef.current?.focus();
+      return;
+    }
+    // "Try again" goes away when it is pressed.
+    submitRef.current?.focus({ preventScroll: true });
     setBusy(true);
     setError(null);
-    setResult(null);
     try {
       const response = await fetch("/api/parse", {
         method: "POST",
@@ -30,10 +100,15 @@ export default function Home() {
         body: JSON.stringify({ recipe, model, fault: fault || null }),
       });
       const body = await response.json().catch(() => null);
-      if (response.ok && body) setResult(body);
-      else setError(body?.error ?? "Something went wrong on the server. Its log has the details.");
+      if (response.ok && body) {
+        setReading((last) => ({ id: (last?.id ?? 0) + 1, sourceText: recipe, data: body }));
+        setEditing(false);
+        setActive(null);
+      } else {
+        fail(body?.error ?? "Something went wrong on the server. Its log has the details.");
+      }
     } catch {
-      setError("The server did not answer. Is it still running?");
+      fail("The server did not answer. Is it still running?");
     } finally {
       setBusy(false);
     }
@@ -41,307 +116,67 @@ export default function Home() {
 
   return (
     <main className={styles.main}>
-      <header>
+      <header className={styles.header}>
         <h1>Recipe reader</h1>
+        <p>Paste a messy recipe. AI reads it, then plain rules check every ingredient against your text.</p>
       </header>
 
-      <form className={styles.form} onSubmit={read}>
-        <label htmlFor="recipe">Paste a recipe, or start from an example.</label>
-        <div className={styles.row}>
-          {SAMPLES.map((s) => (
-            <button key={s.id} type="button" className={styles.chip} aria-pressed={recipe === s.text} onClick={() => setRecipe(s.text)}>
-              {s.title}
-            </button>
-          ))}
-        </div>
-        <textarea id="recipe" value={recipe} maxLength={4000} onChange={(e) => setRecipe(e.target.value)} />
-        <div className={styles.row}>
-          <button className={`${styles.button} ${styles.primary}`} disabled={busy || !recipe.trim()}>
-            {busy ? "Reading and checking…" : "Read recipe"}
-          </button>
-          <label className={`${styles.small} ${styles.muted}`} htmlFor="model">
-            AI model
-          </label>
-          <select id="model" value={model} onChange={(e) => setModel(e.target.value as ModelId)}>
-            {MODEL_IDS.map((id) => (
-              <option key={id} value={id}>
-                {MODELS[id].name}
-              </option>
-            ))}
-          </select>
-          <span className={styles.spacer} />
-          <label className={`${styles.small} ${styles.muted}`} htmlFor="fault">
-            Test the checker
-          </label>
-          <select id="fault" value={fault} onChange={(e) => setFault(e.target.value as Fault | "")}>
-            <option value="">No planted error</option>
-            <option value="unit">Plant a fake unit</option>
-            <option value="amount">Plant a wrong amount</option>
-            <option value="quote">Plant a wrong quote</option>
-            <option value="always">Plant a fake unit on every try</option>
-          </select>
-        </div>
-      </form>
-
-      <div role="status" aria-live="polite">
-        {error && <div className={`${styles.card} ${styles.bad}`}>{error}</div>}
-      </div>
-
-      {result && <Result result={result} />}
-    </main>
-  );
-}
-
-function Result({ result }: { result: ParseResult }) {
-  const { servings, ingredients, needsLook, notIngredients } = result;
-  // A range has two honest answers, so neither is chosen in advance.
-  const known = servings.yield?.amount ?? (servings.max === null ? servings.value : null);
-  const [base, setBase] = useState(known === null ? "" : String(known));
-  const [target, setTarget] = useState("");
-
-  const from = Number(base);
-  const to = Number(target);
-  const scaling = from > 0 && to > 0 && Number.isFinite(from) && Number.isFinite(to);
-
-  return (
-    <>
-      {ingredients.length > 0 && (
-        <ServingsCard servings={servings} base={base} setBase={setBase} target={target} setTarget={setTarget} />
-      )}
-
-      {needsLook.length > 0 && (
-        <section>
-          <h2>Needs a look</h2>
-          <div className={styles.stack}>
-            {needsLook.map((item) => (
-              <NeedsLookCard key={item.target} item={item} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {ingredients.length > 0 && (
-        <section>
-          <h2>Ingredients</h2>
-          <div className={styles.scroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
-                  <th>Amount</th>
-                  <th>Unit</th>
-                  {scaling && <th>Scaled</th>}
-                  <th>Alternative</th>
-                  <th>Text in the recipe</th>
-                  <th>Check</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ingredients.map((ing) => (
-                  <Row key={ing.index} ing={ing} scale={scaling ? { from, to } : null} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {notIngredients.length > 0 && (
-            <p className={`${styles.small} ${styles.muted}`}>
-              Left out: {notIngredients.map((n) => `“${n.text}” (${n.reason})`).join(", ")}
-            </p>
-          )}
-        </section>
-      )}
-
-      <Log result={result} />
-    </>
-  );
-}
-
-type ServingsProps = {
-  servings: Servings;
-  base: string;
-  setBase: (v: string) => void;
-  target: string;
-  setTarget: (v: string) => void;
-};
-
-function ServingsCard({ servings, base, setBase, target, setTarget }: ServingsProps) {
-  const { value, max, yield: made, approximate } = servings;
-  const about = approximate ? "about " : "";
-  const things = made?.unit ?? "servings";
-
-  const targetField = (
-    <div className={styles.row}>
-      <label htmlFor="target">Scale to</label>
-      <input
-        id="target"
-        type="number"
-        min="1"
-        step="any"
-        value={target}
-        disabled={!(Number(base) > 0)}
-        onChange={(e) => setTarget(e.target.value)}
+      <RecipePanel
+        recipe={recipe}
+        onType={(text) => {
+          setRecipe(text);
+          setEditing(true);
+          setMissing(false);
+        }}
+        onSample={(text) => {
+          setRecipe(text);
+          setEditing(text !== reading?.sourceText);
+          setMissing(false);
+        }}
+        model={model}
+        setModel={setModel}
+        fault={fault}
+        setFault={setFault}
+        busy={busy}
+        missing={missing}
+        error={error}
+        onSubmit={read}
+        copy={showMarks && view ? { segments: view.segments, rows: view.rows, isYield: reading.data.servings.value === null, links } : null}
+        canShowMarks={current && editing}
+        onShowMarks={() => {
+          wantsFocus.current = editRef;
+          setEditing(false);
+        }}
+        onEdit={() => openBox(recipe)}
+        onPasteAnother={() => openBox("")}
+        boxRef={boxRef}
+        submitRef={submitRef}
+        editRef={editRef}
       />
-      <span>{things}</span>
-    </div>
-  );
 
-  if (value === null && !made) {
-    return (
-      <section className={`${styles.card} ${styles.ask}`}>
-        <h2>How many does this serve?</h2>
-        <p>The recipe doesn’t say. Enter the servings for the recipe as written, then scale it.</p>
-        <div className={styles.row}>
-          <label htmlFor="base">As written it serves</label>
-          <input id="base" type="number" min="1" step="any" value={base} onChange={(e) => setBase(e.target.value)} />
-          {targetField}
+      <div className={styles.output}>
+        <div role="status" className={ui.hidden}>
+          {status}
         </div>
-      </section>
-    );
-  }
-
-  if (value !== null && max !== null) {
-    const options = Array.from({ length: Math.min(max - value + 1, 12) }, (_, i) => String(value + i));
-    return (
-      <section className={styles.card}>
-        <h2>
-          Serves {about}
-          {value} to {max}
-        </h2>
-        <p>Choose how many servings the written amounts make for you.</p>
-        <div className={styles.row}>
-          {options.map((n) => (
-            <button key={n} type="button" className={styles.chip} aria-pressed={base === n} onClick={() => setBase(n)}>
-              {n}
-            </button>
-          ))}
-          {targetField}
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className={styles.card}>
-      <h2>{made ? `Makes ${about}${made.amount} ${made.unit}` : `Serves ${about}${value}`}</h2>
-      {targetField}
-    </section>
-  );
-}
-
-function Row({ ing, scale }: { ing: CheckedIngredient; scale: { from: number; to: number } | null }) {
-  const scaled = scale && scaleIngredient(ing, scale.from, scale.to);
-  const amount = formatQuantity(ing.amount, ing.amount_max, null);
-  return (
-    <tr>
-      <td>
-        {ing.name}
-        {ing.note && <div className={`${styles.small} ${styles.muted}`}>{ing.note}</div>}
-      </td>
-      <td className={styles.nowrap}>{amount || <span className={styles.muted}>not given</span>}</td>
-      <td>{ing.unit}</td>
-      {scaled && (
-        <td className={styles.nowrap}>
-          {scaled.amount === null ? (
-            <span className={styles.muted}>not scaled</span>
-          ) : (
-            <span className={styles.scaled}>{formatQuantity(scaled.amount, scaled.amountMax, ing.unit)}</span>
-          )}
-        </td>
-      )}
-      <td>
-        {ing.alternative?.text}
-        {ing.alternative && scaled && scaled.alternative !== null && (
-          <div className={styles.scaled}>
-            {formatAmount(scaled.alternative)} {ing.alternative.unit}
-          </div>
+        {busy && <Busy announce={setStatus} />}
+        {reading && view ? (
+          <>
+            {busy ? (
+              <p className={ui.muted}>Below is the earlier result, until the new one is ready.</p>
+            ) : (
+              !current && <p className={ui.muted}>You changed the recipe. This result is for the earlier text.</p>
+            )}
+            <Result key={reading.id} reading={reading} rows={view.rows} outcome={view.outcome} links={links} headingRef={headingRef} announce={setStatus} />
+          </>
+        ) : (
+          !busy && (
+            <p className={styles.empty}>
+              You get each ingredient with its amount, its unit and the exact words it came from. Rules check every entry against your recipe. Anything
+              still wrong after two retries is listed under “Needs a look”.
+            </p>
+          )
         )}
-      </td>
-      <td className={styles.quote}>{ing.source_text}</td>
-      <td className={styles.nowrap}>
-        {ing.status === "ok" ? "Passed" : <span className={styles.fixed}>Fixed on try {ing.passedOn}</span>}
-      </td>
-    </tr>
-  );
-}
-
-const REASONS: Record<NeedsLook["reason"], string> = {
-  checker: "Still wrong after every try.",
-  refusal: "The AI declined to answer.",
-  budget: "Stopped, because another try could pass the spend cap for one recipe.",
-  api_error: "Stopped, because the AI service could not be reached.",
-};
-
-const targetName = (target: Target) =>
-  target === "recipe" ? "The whole recipe" : target === "servings" ? "Servings" : `Ingredient ${target + 1}`;
-
-function NeedsLookCard({ item }: { item: NeedsLook }) {
-  const { last } = item;
-  const title = last && "name" in last ? last.name : targetName(item.target);
-  return (
-    <article className={`${styles.card} ${styles.bad}`}>
-      <p>
-        <strong>{title}</strong>. {REASONS[item.reason]} Tries: {item.attempts}.
-      </p>
-      <ul>
-        {item.failures.map((f, i) => (
-          <li key={i}>{f.message}</li>
-        ))}
-      </ul>
-      {last && (
-        <details className={styles.small}>
-          <summary>Last answer</summary>
-          <pre className={styles.pre}>{JSON.stringify(last, null, 2)}</pre>
-        </details>
-      )}
-    </article>
-  );
-}
-
-function Log({ result: { model, attempts, totalUsd } }: { result: ParseResult }) {
-  return (
-    <details className={`${styles.card} ${styles.log}`} open={attempts.length > 1}>
-      <summary>
-        {MODELS[model].name}, {attempts.length} {attempts.length === 1 ? "AI call" : "AI calls"}, {usd(totalUsd)}
-      </summary>
-      <div className={styles.scroll}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Try</th>
-              <th>Asked for</th>
-              <th>Failed the check</th>
-              <th>Tokens in, cached, out</th>
-              <th>Time</th>
-              <th>Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {attempts.map((a) => (
-              <tr key={a.attempt}>
-                <td>{a.attempt}</td>
-                <td>{a.kind === "extract" ? "The whole recipe" : a.errorsSent.map((e) => targetName(e.target)).join(", ")}</td>
-                <td>
-                  {a.faultInjected && <div className={styles.muted}>Error planted for testing: {a.faultInjected}</div>}
-                  {a.notes.map((note, i) => (
-                    <div key={i}>{note}</div>
-                  ))}
-                  {a.errorsAfter.length === 0 && "Nothing"}
-                  {a.errorsAfter.map((e) => (
-                    <div key={e.target}>
-                      {targetName(e.target)}: {e.failures.map((f) => f.message).join(" ")}
-                    </div>
-                  ))}
-                </td>
-                <td className={styles.nowrap}>
-                  {a.usage.input + a.usage.cacheWrite}, {a.usage.cacheRead}, {a.usage.output}
-                </td>
-                <td className={styles.nowrap}>{(a.ms / 1000).toFixed(1)} s</td>
-                <td className={styles.nowrap}>{usd(a.costUsd)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
-    </details>
+    </main>
   );
 }

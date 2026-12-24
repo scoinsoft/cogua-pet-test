@@ -1,0 +1,36 @@
+.box {
+  padding: var(--s4);
+  background: var(--look-bg);
+  border: 1px solid var(--look-line);
+}
+.box h2 {
+  color: var(--look);
+}
+.item {
+  display: grid;
+  gap: var(--s2);
+  padding-block: var(--s4);
+}
+.item + .item {
+  border-top: 1px solid var(--look-line);
+}
+.item:last-child {
+  padding-bottom: 0;
+}
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+}
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+.fields div {
+  display: flex;
+  gap: var(--s2);
+}
+.fields dt {
+  color: var(--muted);
+}

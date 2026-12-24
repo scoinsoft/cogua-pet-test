@@ -1,0 +1,109 @@
+.panel {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.sheet {
+  width: 100%;
+  min-height: 8.5rem;
+  padding: var(--s4);
+  background: var(--surface);
+  border: 1px solid var(--control-line);
+  border-radius: 0;
+  font-family: var(--recipe);
+  font-size: 1.125rem;
+  line-height: 1.8;
+}
+textarea.sheet {
+  display: block;
+  field-sizing: content;
+  max-height: 60vh;
+  resize: vertical;
+}
+textarea.sheet[aria-invalid="true"] {
+  border: 2px solid var(--look-line);
+}
+.copy {
+  white-space: pre-wrap;
+}
+
+.link {
+  scroll-margin-block: 6rem;
+  color: inherit;
+  text-decoration: none;
+}
+.words {
+  text-decoration: underline 2px var(--mark-line);
+  text-underline-offset: 0.25em;
+}
+.words[data-look="true"] {
+  text-decoration-color: var(--look);
+}
+.words[data-active="true"] {
+  text-decoration: underline 3px var(--on-mark-active);
+}
+.tag {
+  min-width: 1.5rem;
+  margin-inline: 0.2rem 0.1rem;
+  white-space: nowrap;
+}
+
+.actions {
+  display: grid;
+  gap: var(--s3);
+}
+.secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.options {
+  display: grid;
+  gap: var(--s3);
+}
+.option {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+.option select {
+  width: 100%;
+}
+.failed {
+  display: grid;
+  justify-items: start;
+  gap: var(--s3);
+  padding: var(--s4);
+  background: var(--look-bg);
+  border: 1px solid var(--look-line);
+}
+
+@media (width >= 30rem) {
+  .options {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+}
+@media (width >= 40rem) {
+  .submit {
+    justify-self: start;
+    min-width: 14rem;
+  }
+}
+/* Next to the result, and in view while it scrolls, if the window is tall enough. */
+@media (width >= 64rem) and (height >= 48rem) {
+  .panel {
+    position: sticky;
+    top: var(--s4);
+    align-self: start;
+    max-height: calc(100dvh - 2 * var(--s4));
+    /* Room for focus rings, which overflow would cut off. */
+    margin: calc(-1 * var(--s2));
+    padding: var(--s2);
+    overflow: auto;
+  }
+}

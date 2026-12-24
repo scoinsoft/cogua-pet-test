@@ -1,0 +1,47 @@
+.log {
+  border-block: 1px solid var(--line);
+}
+.log summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--target);
+  font-weight: 600;
+  cursor: pointer;
+}
+.log summary::before {
+  content: "";
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.log[open] summary::before {
+  transform: rotate(45deg);
+}
+.log summary::-webkit-details-marker {
+  display: none;
+}
+.try {
+  display: grid;
+  gap: var(--s2);
+  padding-block: var(--s4);
+  border-top: 1px solid var(--line);
+}
+.group {
+  display: grid;
+  gap: var(--s1);
+}
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  font-variant-numeric: tabular-nums;
+}
+.stats div {
+  display: flex;
+  gap: var(--s1);
+  white-space: nowrap;
+}

@@ -1,20 +1,66 @@
+/* Token values live here. What each one is for, and its contrast, is in
+   design-system/recipe-reader/MASTER.md. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fbfaf7, #161714);
-  --surface: light-dark(#ffffff, #1f211d);
-  --text: light-dark(#22251f, #e9eae4);
-  --muted: light-dark(#63685d, #a3a89b);
-  --line: light-dark(#dddcd3, #3a3d36);
-  --accent: light-dark(#2f6b3c, #8ccb98);
-  --on-accent: light-dark(#ffffff, #10230f);
-  --ask-bg: light-dark(#fdf3d7, #38300f);
-  --ask-line: light-dark(#d9a514, #a98421);
-  --bad-bg: light-dark(#fdecea, #3b1f1c);
-  --bad-line: light-dark(#c9463a, #c8665c);
-  --bad-text: light-dark(#97271d, #f3aca4);
+
+  --bg: light-dark(#f3f5f6, #121416);
+  --surface: light-dark(#ffffff, #1b1e21);
+  --sunken: light-dark(#e8ebed, #25292d);
+  --text: light-dark(#16191c, #eceef0);
+  --muted: light-dark(#535a61, #a9b0b8);
+  --line: light-dark(#d5dade, #363c42);
+  --control-line: light-dark(#737b83, #818a93);
+
+  --primary: light-dark(#16191c, #eceef0);
+  --primary-hover: light-dark(#343a40, #c9ced3);
+  --on-primary: light-dark(#ffffff, #16191c);
+  --focus: var(--text);
+
+  /* Yellow: these words were found in the recipe. */
+  --mark: light-dark(#ffe970, #57490a);
+  --on-mark: light-dark(#16191c, #fff3bf);
+  --mark-line: light-dark(#8a6d00, #cdaf33);
+  --mark-active: light-dark(#ffd000, #ffde4d);
+  --on-mark-active: #16191c;
+
+  /* Blue: servings, and every number that was scaled by them. */
+  --ask: light-dark(#134e86, #a6cff5);
+  --ask-bg: light-dark(#e6f0fa, #152a3e);
+  --ask-line: light-dark(#3b78b3, #5f97cb);
+
+  /* Red: needs a look, a failed try or an error. */
+  --look: light-dark(#a3201a, #ffb3a9);
+  --look-bg: light-dark(#fdecea, #3b1c1a);
+  --look-line: light-dark(#c8463c, #d9695d);
+
+  /* Green: only the tick of a passed check. */
+  --ok: light-dark(#25663d, #8ccb9f);
+
+  --ui: var(--font-ui), system-ui, "Segoe UI", Roboto, sans-serif;
+  /* Only for words that are in the recipe. */
+  --recipe: var(--font-recipe), ui-serif, Georgia, "Times New Roman", serif;
+
+  --small: 0.875rem;
+  --body: 1.0625rem;
+  --h1: clamp(1.5rem, 1.25rem + 1vw, 1.875rem);
+  --h2: 1.25rem;
+
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2rem;
+  --s7: 3rem;
+
+  --radius: 4px;
+  --radius-mark: 2px;
+  --target: 2.75rem;
 }
 
-* {
+*,
+::before,
+::after {
   box-sizing: border-box;
 }
 
@@ -22,7 +68,58 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 400 var(--body) / 1.5 var(--ui);
+  overflow-wrap: anywhere;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: var(--h1);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: var(--h2);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+h3 {
+  font-size: var(--body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
 }
 
 button,
@@ -33,7 +130,15 @@ textarea {
   color: inherit;
 }
 
+/* Below 16px, iOS zooms the page when a field gets focus. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1rem);
+  max-width: 100%;
+}
+
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }

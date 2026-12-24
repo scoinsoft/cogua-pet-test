@@ -1,0 +1,110 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  margin-bottom: var(--s3);
+}
+
+/* One grid at every width. The columns follow the space the list has, not the window. */
+.row,
+.caption {
+  display: grid;
+  grid-template-columns: 1.75rem 5rem minmax(0, 1fr);
+  gap: var(--s1) var(--s3);
+}
+.row {
+  align-items: baseline;
+  padding-block: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.list {
+  border-bottom: 1px solid var(--line);
+}
+.caption {
+  display: none;
+  padding-bottom: var(--s2);
+}
+.number {
+  font-size: var(--h2);
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.scaled {
+  color: var(--ask);
+}
+.scaledWords {
+  color: var(--ask);
+  font-weight: 600;
+}
+.was {
+  display: block;
+}
+/* An honest gap instead of a number. */
+.gap {
+  display: inline-block;
+  min-width: 2.75rem;
+  border: 2px dashed var(--control-line);
+  border-radius: var(--radius-mark);
+  text-align: center;
+}
+.after {
+  margin-top: var(--s2);
+}
+.name {
+  font-weight: 600;
+}
+.detail,
+.check {
+  grid-column: 2 / -1;
+}
+.check {
+  font-size: var(--small);
+  line-height: 1.45;
+}
+.tick {
+  color: var(--ok);
+}
+.fixed {
+  font-weight: 600;
+}
+.look {
+  color: var(--look);
+  font-weight: 600;
+}
+.look a {
+  /* A bigger area to press, without moving the text. */
+  padding-block: 0.8rem;
+}
+
+/* A narrow phone with enlarged text: the amount goes above the name. */
+@container result (width < 15rem) {
+  .row {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+  .title {
+    grid-column: 2;
+  }
+}
+@container result (width >= 30rem) {
+  .row,
+  .caption {
+    grid-template-columns: 2rem 6.5rem minmax(0, 1fr) 8.5rem;
+  }
+  .caption {
+    display: grid;
+  }
+  /* "was 2 lb" sits beside the quote, not above it. */
+  .amount {
+    grid-row: span 2;
+    text-align: right;
+  }
+  .detail {
+    grid-column: 3 / -1;
+  }
+  .check {
+    grid-area: 1 / 4;
+  }
+}

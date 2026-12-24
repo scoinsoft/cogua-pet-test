@@ -1,16 +1,15 @@
 import { dailyBudgetUsd, spentTodayUsd } from "@/core/budget";
 import { claude, isApiError, isCredentialError } from "@/core/claude";
 import { FAULTS } from "@/core/faults";
+import { MAX_RECIPE_CHARS } from "@/core/limits";
 import { DEFAULT_MODEL, MODEL_IDS } from "@/core/models";
 import { parseRecipe } from "@/core/pipeline";
 import { z } from "zod";
 
-const MAX_CHARS = 4000;
-
 const Body = z.object({
   recipe: z
     .string()
-    .max(MAX_CHARS, `The recipe is longer than ${MAX_CHARS} characters.`)
+    .max(MAX_RECIPE_CHARS, `The recipe is longer than ${MAX_RECIPE_CHARS} characters.`)
     .refine((text) => text.trim().length > 0, "Paste a recipe first."),
   // Only listed models, so a request cannot pick an expensive one.
   model: z.enum(MODEL_IDS, "Choose one of the listed models.").default(DEFAULT_MODEL),
