@@ -45,6 +45,25 @@ it("uses Sonnet when no model is given", async () => {
   expect(asked[0]).toBe("claude-sonnet-5-6");
 });
 
+it("ignores a planted error in production", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  const result = await (await post({ fault: "always" })).json();
+  expect(asked).toHaveLength(2);
+  expect(result.attempts.map((a: { faultInjected: string | null }) => a.faultInjected)).toEqual([null, null]);
+  expect(result.needsLook).toEqual([]);
+});
+
+it("plants the error outside production", async () => {
+  const result = await (await post({ fault: "always" })).json();
+  expect(asked).toHaveLength(3);
+  expect(result.needsLook).toHaveLength(1);
+});
+
+it("refuses an unknown planted error, without calling the API", async () => {
+  expect((await post({ fault: "nope" })).status).toBe(400);
+  expect(asked).toEqual([]);
+});
+
 it("refuses a model that is not on the list, without calling the API", async () => {
   expect((await post({ model: "claude-opus-5-6" })).status).toBe(400);
   expect(asked).toEqual([]);
