@@ -1,4 +1,4 @@
-claude-sonnet-5-6, effort low, 2026-12-23
+claude-sonnet-5-6, effort low, 2026-12-24
 
 Grandma's chili
   RIGHT         2 lb ground beef
@@ -26,8 +26,14 @@ Lemon garlic pasta
   RIGHT         no amount parmesan
   RIGHT         servings
 
-recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cache read  cache written  tokens out     cost
-Grandma's chili       6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2506           0           2369         526  $0.0115
-Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2472           0           2369         476  $0.0109
-Lemon garlic pasta    5/5    5/5     5/5    5/5          5/5    5/5       1/1           0      1       2502           0           2369         556  $0.0117
-total               17/17  17/17   17/17  17/17        17/17  17/17       3/3           0      3       7480           0           7107        1558  $0.0341
+recipe              result  right  wrong  missing  extra  unresolved  servings   name  amount   unit  alternative  quote
+Grandma's chili         ok    6/6      0        0      0           0       1/1    6/6     6/6    6/6          6/6    6/6
+Pancakes                ok    6/6      0        0      0           0       1/1    6/6     6/6    6/6          6/6    6/6
+Lemon garlic pasta      ok    5/5      0        0      0           0       1/1    5/5     5/5    5/5          5/5    5/5
+total                   ok  17/17      0        0      0           0       3/3  17/17   17/17  17/17        17/17  17/17
+
+recipe              calls  tokens in  cache read  cache written  tokens out     cost
+Grandma's chili         1       2568           0           2431         537  $0.0117
+Pancakes                1       2534        2431              0         476  $0.0052
+Lemon garlic pasta      1       2564           0           2431         468  $0.0110
+total                   3       7666        2431           4862        1481  $0.0280
