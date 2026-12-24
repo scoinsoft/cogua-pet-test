@@ -1,0 +1,22 @@
+# Postgres for local development only. The login is not a secret:
+# the port is open to this computer and nothing else.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: recipe
+      POSTGRES_PASSWORD: recipe
+      POSTGRES_DB: recipe_reader
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # From version 18 on, the image keeps its data one level up from the old /data.
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "recipe", "-d", "recipe_reader"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db:

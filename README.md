@@ -22,6 +22,18 @@ npm run dev              # http://localhost:3000
 | `npm run check:fixture` | Runs the checker on a made-up bad answer that breaks every rule. | Free |
 | `npm test` | Unit tests for the checker, the retry loop, scaling and the scoring. | Free |
 
+### Local Postgres (optional)
+
+The app does not use a database yet. For work that needs one, `compose.yaml` runs Postgres 18 in Docker:
+
+```bash
+docker compose up -d --wait                        # start it, and wait until it is ready
+docker compose exec db psql -U recipe recipe_reader # open a SQL prompt
+docker compose down                                # stop it and keep the data
+```
+
+The address is `postgresql://recipe:recipe@localhost:5432/recipe_reader`. `docker compose down -v` also deletes the data.
+
 ## How it works
 
 ```
