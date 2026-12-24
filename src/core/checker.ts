@@ -13,8 +13,46 @@ const error = (rule: RuleId, message: string): RuleFailure => ({ rule, severity:
 const warning = (rule: RuleId, message: string): RuleFailure => ({ rule, severity: "warning", message });
 const show = (value: unknown) => JSON.stringify(value);
 
-const isQuoted = (quote: string, recipe: string) =>
-  norm(quote).length >= 2 && norm(recipe).includes(norm(quote));
+// One whole word or number, in normalised text: "stock", "baker's", "200g",
+// "1,000", ".5", "1/2", "1 1/2". A range such as "2-3" is two numbers.
+const CHAR = "[\\p{L}\\p{M}\\p{N}]";
+const TOKEN_RE = new RegExp(
+  `(?:\\d+[ -]+(?=\\d+ ?/ ?\\d))?(?:(?<!${CHAR}|\\.)\\.(?=\\d))?${CHAR}+` +
+    `(?:(?:(?<=\\d)(?:[.,]| ?/ ?)(?=\\d)|'(?=\\p{L}))${CHAR}+)*`,
+  "gu",
+);
+
+/**
+ * Is the quote in the recipe? "cut" means that it is only there as part of a
+ * longer word or number, as "2 oz stock" is in "12 oz stock".
+ *
+ * This does not use matches() in locate.ts, which also finds nothing when it
+ * cannot map a quote back to the raw text. Here that would reject a good quote.
+ */
+export function findQuote(quote: string, recipe: string): "whole" | "cut" | "missing" {
+  const wanted = norm(quote);
+  if (wanted.length < 2) return "missing";
+
+  // Line by line, because "Serves 4" above "1/2 cup butter" is not "4 1/2".
+  // Joined with spaces, the lines are the same text as norm(recipe).
+  const lines = recipe.split(/[\r\n\u2028\u2029]+/).map(norm).filter(Boolean);
+  const text = lines.join(" ");
+  const inside = new Set<number>();
+  let lineStart = 0;
+  for (const line of lines) {
+    for (const token of line.matchAll(TOKEN_RE)) {
+      for (let i = 1; i < token[0].length; i++) inside.add(lineStart + token.index + i);
+    }
+    lineStart += line.length + 1;
+  }
+
+  let at = text.indexOf(wanted);
+  if (at === -1) return "missing";
+  for (; at !== -1; at = text.indexOf(wanted, at + 1)) {
+    if (!inside.has(at) && !inside.has(at + wanted.length)) return "whole";
+  }
+  return "cut";
+}
 
 const isPositive = (n: number) => Number.isFinite(n) && n > 0;
 
@@ -25,7 +63,7 @@ function nearestClause(quote: string, recipe: string): string | null {
   const wanted = new Set(wordsOf(quote));
   let best: string | null = null;
   let bestScore = 0;
-  for (const clause of recipe.split(/[,;\n]|\.(?=\s|$)/)) {
+  for (const clause of recipe.split(/[;\n]|,(?!\d)|\.(?=\s|$)/)) {
     const score = wordsOf(clause).filter((w) => wanted.has(w)).length;
     if (score > bestScore) [best, bestScore] = [clause.trim(), score];
   }
@@ -33,12 +71,15 @@ function nearestClause(quote: string, recipe: string): string | null {
 }
 
 function checkSource(field: string, quote: string, recipe: string): RuleFailure[] {
-  if (isQuoted(quote, recipe)) return [];
+  const found = findQuote(quote, recipe);
+  if (found === "whole") return [];
   const near = nearestClause(quote, recipe);
   return [
     error(
       "SOURCE_NOT_FOUND",
-      `${field} ${show(quote)} is not in the recipe. Copy the characters exactly.` +
+      (found === "cut"
+        ? `${field} ${show(quote)} starts or ends in the middle of a word or number. Quote the whole word or number.`
+        : `${field} ${show(quote)} is not in the recipe. Copy the characters exactly.`) +
         (near ? ` The closest text in the recipe is ${show(near)}.` : ""),
     ),
   ];
@@ -184,7 +225,11 @@ export function checkServings(s: Servings, recipe: string): RuleFailure[] {
     const hit = SERVINGS_RE.exec(recipe);
     return hit ? [bad(`servings are null but the recipe says ${show(hit[0].trim())}.`)] : [];
   }
-  if (s.source_text === null || !isQuoted(s.source_text, recipe)) {
+  const found = s.source_text === null ? "missing" : findQuote(s.source_text, recipe);
+  if (found === "cut") {
+    return [bad(`servings source_text ${show(s.source_text)} starts or ends in the middle of a word or number. Quote the whole word or number.`)];
+  }
+  if (s.source_text === null || found === "missing") {
     return [bad(`servings must quote the recipe exactly in source_text, got ${show(s.source_text)}. If the recipe does not say, return null for every field. Do not estimate.`)];
   }
 

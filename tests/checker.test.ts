@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canonicalise, checkDuplicates, checkIngredient, checkServings, isError } from "../src/core/checker";
 import { SAMPLES } from "../src/core/samples";
@@ -27,6 +28,71 @@ describe("quoted text", () => {
   });
   it("rejects an empty quote", () => {
     expect(errors({ source_text: "", amount: null, unit: null })).toEqual(["SOURCE_NOT_FOUND"]);
+  });
+});
+
+describe("quotes cut out of a word or number", () => {
+  const rules = (source_text: string, recipe: string) =>
+    checkIngredient(ingredient({ source_text }), recipe).map((f) => f.rule).filter((r) => r === "SOURCE_NOT_FOUND");
+
+  it.each([
+    ["2 oz stock", "12 oz stock"],
+    ["5 oz stock", "1.5 oz stock"],
+    [".5 oz stock", "1.5 oz stock"],
+    ["5 oz stock", ".5 oz stock"],
+    ["000 g flour", "1,000 g flour"],
+    ["2 cup milk", "1/2 cup milk"],
+    ["2 cup milk", "1 / 2 cup milk"],
+    ["2 cup milk", "½ cup milk"],
+    ["1/2 cups milk", "1 1/2 cups milk"],
+    ["1/2 cups milk", "1  1/2 cups milk"],
+    ["1/2 cups milk", "1-1/2 cups milk"],
+    ["1/2 cups milk", "1½ cups milk"],
+    ["milk 1", "milk 1/2 cup"],
+    ["milk 1", "milk 1 1/2 cups"],
+    ["milk 1", "milk 1.5 cups"],
+    ["200", "200g flour"],
+    ["2 egg", "2 eggs"],
+    ["salt", "Salted caramel, unsalted butter"],
+    ["baker", "baker's yeast"],
+  ])("rejects %j in %j", (quote, recipe) => {
+    expect(rules(quote, recipe)).toEqual(["SOURCE_NOT_FOUND"]);
+  });
+
+  it.each([
+    ["1/2 cup butter", "Serves 4\n1/2 cup butter"],
+    ["1/2 cup butter", "Serves 4\r\n½ cup butter"],
+    ["1/2 cup butter", "Serves 4, 1/2 cup butter"],
+    ["2 oz stock", "12 oz stock, then 2 oz stock"],
+    ["salt", "Salted caramel: salt"],
+    ["8oz", "spaghetti (8oz), garlic"],
+    ["2 eggs", "well...2 eggs."],
+    ["1/2 cup milk", "1/4-1/2 cup milk"],
+    ["7oz flour", "200g/7oz flour"],
+    ["salt and pepper", "salt and\npepper"],
+    // Accents typed as separate characters, as in text copied on a Mac.
+    ["tomato pur\u00e9e", "tomato pure\u0301e"],
+    ["2 tbsp rapé", "2 tbsp rape\u0301, salt"],
+  ])("accepts %j in %j", (quote, recipe) => {
+    expect(rules(quote, recipe)).toEqual([]);
+  });
+
+  it("says that the quote is cut, and shows the whole text", () => {
+    const [failure] = checkIngredient(ingredient({ source_text: "000 g flour" }), "2 eggs, 1,000 g flour");
+    expect(failure.message).toContain("middle of a word or number");
+    expect(failure.message).toContain('"1,000 g flour"');
+  });
+
+  it("checks the quote of an alternative too", () => {
+    const alternative = { text: "1/2 tsp jarred", amount: 0.5, unit: "tsp" };
+    const garlic = { name: "garlic", amount: 3, unit: "clove", source_text: "3 cloves garlic or 1 1/2 tsp jarred" };
+    expect(errors({ ...garlic, alternative }, PASTA)).toEqual(["ALTERNATIVE_INVALID"]);
+  });
+
+  it.each(SAMPLES.map((s) => [s.id, s.text] as const))("accepts every gold quote of %s", (id, text) => {
+    const gold = JSON.parse(readFileSync(`eval/gold/${id}.json`, "utf8")) as { ingredients: { source_text: string }[] };
+    expect(gold.ingredients.length).toBeGreaterThan(0);
+    for (const { source_text } of gold.ingredients) expect(rules(source_text, text)).toEqual([]);
   });
 });
 
@@ -132,6 +198,13 @@ describe("servings", () => {
     expect(rules({}, CHILI)).toEqual(["SERVINGS_SOURCE"]);
     expect(rules({}, PANCAKES)).toEqual(["SERVINGS_SOURCE"]);
     expect(rules({}, "Soup. Serves four.")).toEqual(["SERVINGS_SOURCE"]);
+  });
+  it("rejects a quote cut out of a number or word", () => {
+    expect(rules({ value: 2, source_text: "2 servings" }, "12 servings")).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({ value: 1, source_text: "Serves 1" }, "Serves 12")).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({ value: 4, source_text: "Serves 4" }, "Serves 4.5")).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({ value: 4, source_text: "Serves 4" }, "Serves 4\n1/2 cup butter")).toEqual([]);
+    expect(rules({ value: 4, source_text: "Serves 4" }, "Soup. Serves 4.")).toEqual([]);
   });
   it("rejects a range that is upside down", () => {
     expect(rules({ value: 8, max: 6, source_text: "Serves 6-8" }, CHILI)).toEqual(["SERVINGS_SOURCE"]);
