@@ -85,11 +85,11 @@ The rules for the AI are the same for every recipe, so the API caches them for a
 | Model | Plain runs | Ingredients right | Servings right | Cost of a run |
 |---|---|---|---|---|
 | Sonnet 5.6 | 3 | 17 of 17 every time | 3 of 3 every time | $0.017 to $0.034 |
-| Haiku 5.5 | 5 | 16 of 17 in four runs, 17 of 17 in one | 3 of 3 every time | $0.0013 to $0.0023 |
+| Haiku 5.5 | 6 | 15 to 17 of 17, most often 16 | 3 of 3 every time | $0.0013 to $0.0023 |
 
 These runs use the current prompt. The latest report for each model is in `eval/last-run.<model>.txt`.
 
-**Why Sonnet is the default:** Haiku costs 13 to 16 times less, but it usually reads "half a box of spaghetti (8oz)" as half a box instead of 8 oz. Both are in the text, so the checker accepts the answer and nobody is warned. With an earlier version of the prompt, Haiku also shortened "ground beef" to "beef" once.
+**Why Sonnet is the default:** Haiku costs 13 to 16 times less, but it usually reads "half a box of spaghetti (8oz)" as half a box instead of 8 oz. Both are in the text, so the checker accepts the answer and nobody is warned. It also shortens a name now and then, such as "crushed tomatoes" to "tomatoes".
 
 Three short recipes are a small test. They show that the known traps are handled, not that every recipe will be. On messier text the checker did find real mistakes. For "salt and pepper to taste" the AI used the same quote for both, and fixed it on the second try.
 

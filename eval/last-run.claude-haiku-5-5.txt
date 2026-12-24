@@ -5,7 +5,8 @@ Grandma's chili
   RIGHT         1 onion
   RIGHT         1 can kidney beans
   RIGHT         1 tbsp chili powder
-  RIGHT         1 can crushed tomatoes
+  WRONG         1 can crushed tomatoes
+                  name: expected crushed tomatoes, got tomatoes
   RIGHT         no amount salt
   RIGHT         servings
 
@@ -30,7 +31,7 @@ Lemon garlic pasta
   RIGHT         servings
 
 recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cached  tokens out     cost
-Grandma's chili       6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1        137    2141         531  $0.0003
-Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      2        447    4283         669  $0.0004
-Lemon garlic pasta    4/5    5/5     4/5    4/5          5/5    5/5       1/1           0      1        133    2141        1010  $0.0005
-total               16/17  17/17   16/17  16/17        17/17  17/17       3/3           0      4        717    8565        2210  $0.0013
+Grandma's chili       5/6    5/6     6/6    6/6          6/6    6/6       1/1           0      1        137    2141        1056  $0.0006
+Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      2        447    4283         677  $0.0004
+Lemon garlic pasta    4/5    5/5     4/5    4/5          5/5    5/5       1/1           0      1        133    2141        1054  $0.0006
+total               15/17  16/17   16/17  16/17        17/17  17/17       3/3           0      4        717    8565        2787  $0.0016
