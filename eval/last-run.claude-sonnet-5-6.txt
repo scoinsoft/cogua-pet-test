@@ -26,8 +26,8 @@ Lemon garlic pasta
   RIGHT         no amount parmesan
   RIGHT         servings
 
-recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cached  tokens out     cost
-Grandma's chili       6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2506       0         526  $0.0115
-Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2472       0         476  $0.0109
-Lemon garlic pasta    5/5    5/5     5/5    5/5          5/5    5/5       1/1           0      1       2502       0         550  $0.0117
-total               17/17  17/17   17/17  17/17        17/17  17/17       3/3           0      3       7480       0        1552  $0.0340
+recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cache read  cache written  tokens out     cost
+Grandma's chili       6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2506           0           2369         526  $0.0115
+Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2472           0           2369         476  $0.0109
+Lemon garlic pasta    5/5    5/5     5/5    5/5          5/5    5/5       1/1           0      1       2502           0           2369         556  $0.0117
+total               17/17  17/17   17/17  17/17        17/17  17/17       3/3           0      3       7480           0           7107        1558  $0.0341

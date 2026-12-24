@@ -1,7 +1,8 @@
 claude-haiku-5-5, effort low, 2026-12-23
 
 Grandma's chili
-  RIGHT         2 lb ground beef
+  WRONG         2 lb ground beef
+                  name: expected ground beef, got beef
   RIGHT         1 onion
   RIGHT         1 can kidney beans
   RIGHT         1 tbsp chili powder
@@ -17,6 +18,7 @@ Pancakes
   RIGHT         1 tsp baking powder
   RIGHT         1 pinch salt
   RIGHT         servings
+  try 1 failed the checker on 5: UNIT_WITHOUT_AMOUNT
 
 Lemon garlic pasta
   WRONG         8 oz spaghetti
@@ -28,8 +30,8 @@ Lemon garlic pasta
   RIGHT         no amount parmesan
   RIGHT         servings
 
-recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cached  tokens out     cost
-Grandma's chili       6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2278       0         534  $0.0005
-Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1       2244       0         458  $0.0005
-Lemon garlic pasta    4/5    5/5     4/5    4/5          5/5    5/5       1/1           0      1       2274       0        1009  $0.0008
-total               16/17  17/17   16/17  16/17        17/17  17/17       3/3           0      3       6796       0        2001  $0.0018
+recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cache read  cache written  tokens out     cost
+Grandma's chili       5/6    5/6     6/6    6/6          6/6    6/6       1/1           0      1       2278        2141              0        1141  $0.0006
+Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      2       4733        4283              0         719  $0.0004
+Lemon garlic pasta    4/5    5/5     4/5    4/5          5/5    5/5       1/1           0      1       2274        2141              0        1051  $0.0006
+total               15/17  16/17   16/17  16/17        17/17  17/17       3/3           0      4       9285        8565              0        2911  $0.0016
