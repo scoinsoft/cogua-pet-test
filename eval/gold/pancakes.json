@@ -1,0 +1,11 @@
+{
+  "servings": { "value": null, "max": null, "yield": { "amount": 12, "unit": "pancakes" } },
+  "ingredients": [
+    { "name": "flour", "amount": 200, "unit": "g", "alternative": null, "source_text": "200g flour" },
+    { "name": "eggs", "amount": 2, "unit": null, "alternative": null, "source_text": "2 eggs" },
+    { "name": "milk", "amount": 300, "unit": "ml", "alternative": null, "source_text": "300 ml milk" },
+    { "name": "sugar", "amount": 1, "unit": "tbsp", "alternative": null, "source_text": "1 tbsp sugar" },
+    { "name": "baking powder", "amount": 1, "unit": "tsp", "alternative": null, "source_text": "1 tsp baking powder (NOT soda)" },
+    { "name": "salt", "amount": 1, "unit": "pinch", "alternative": null, "source_text": "pinch of salt" }
+  ]
+}

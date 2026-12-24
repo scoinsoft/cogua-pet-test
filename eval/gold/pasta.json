@@ -1,0 +1,10 @@
+{
+  "servings": { "value": null, "max": null, "yield": null },
+  "ingredients": [
+    { "name": "spaghetti", "amount": 8, "unit": "oz", "alternative": null, "source_text": "about half a box of spaghetti (8oz)" },
+    { "name": "garlic", "amount": 3, "unit": "clove", "alternative": { "amount": 1.5, "unit": "tsp" }, "source_text": "3 cloves garlic or 1 1/2 tsp jarred" },
+    { "name": "olive oil", "amount": 0.25, "unit": "cup", "alternative": null, "source_text": "1/4 cup olive oil" },
+    { "name": "lemon", "amount": 1, "unit": null, "alternative": null, "source_text": "zest of 1 lemon plus the juice" },
+    { "name": "parmesan", "also": ["parmesan cheese"], "amount": null, "unit": null, "alternative": null, "source_text": "parmesan?? lots" }
+  ]
+}

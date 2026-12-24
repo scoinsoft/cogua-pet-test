@@ -2,12 +2,14 @@
   "name": "recipe-reader",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "node --env-file-if-exists=.env --import tsx eval/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
