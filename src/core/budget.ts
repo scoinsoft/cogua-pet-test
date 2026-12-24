@@ -21,5 +21,5 @@ export function recordSpend(usd: number): void {
   store.__spend = { day: today(), usd: spentTodayUsd() + usd };
 }
 
-/** Lets log lines be grouped by recipe without logging what the person pasted. */
+/** Groups the log lines of one recipe. The lines themselves still quote parts of it. */
 export const recipeId = (recipe: string) => createHash("sha256").update(recipe).digest("hex").slice(0, 8);

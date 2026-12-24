@@ -1,6 +1,6 @@
 # How the right answers were decided
 
-The answers in `gold/` are written by hand from the recipe text, not copied from a model. Where a phrase can be read in more than one way, these rules decide.
+The answers in `gold/` were decided from the recipe text before the recipe reader was run, so they are not its output with the mistakes taken out. Where a phrase can be read in more than one way, these rules decide.
 
 | Case | Rule | Example |
 |---|---|---|
