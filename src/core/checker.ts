@@ -364,42 +364,57 @@ export function checkDuplicates(pending: Ingredient[], accepted: Ingredient[] = 
 export function checkServings(s: Servings, recipe: string): RuleFailure[] {
   const bad = (message: string) => error("SERVINGS_SOURCE", message);
 
+  if (s.max !== null && (s.value === null || s.max <= s.value)) {
+    return [bad(`servings max ${s.max} must be above value, or null when there is no range.`)];
+  }
+
+  const context = statedServings(recipe);
   if (s.value === null && s.yield === null) {
     // "Makes a loaf" need not be reported.
-    const [hit] = statedServings(recipe).filter((said) => !said.implied);
+    const hit = context.find((said) => !said.implied);
     return hit ? [bad(`servings are null but the recipe says ${show(hit.text)}.`)] : [];
   }
+  const guidance = context.length
+    ? `The recipe says ${show(context[0].text)}. Quote those words.`
+    : "The recipe gives no serving count or yield. In the servings object, return null for every field except approximate. Set approximate to false.";
   const found = s.source_text === null ? "missing" : findQuote(s.source_text, recipe);
   if (found === "cut") {
     return [bad(`servings source_text ${show(s.source_text)} starts or ends in the middle of a word or number. Quote the whole word or number.`)];
   }
   if (s.source_text === null || found === "missing") {
-    return [bad(`servings must quote the recipe exactly in source_text, got ${show(s.source_text)}. If the recipe does not say, return null for every field. Do not estimate.`)];
+    return [bad(`servings must quote the recipe exactly in source_text, got ${show(s.source_text)}. ${guidance}`)];
   }
 
-  // "4 eggs" has a number, but it does not say how many the recipe serves.
-  const stated = statedServings(s.source_text);
+  // A quote can end at a word boundary and still change the meaning. "Serve 4"
+  // can introduce eggs, and "Makes 12" can refer to pancakes.
+  const stated = statedServings(s.source_text).filter((quote) =>
+    context.some(
+      (full) => full.text.startsWith(quote.text) && full.people === quote.people && full.value === quote.value && full.max === quote.max,
+    ),
+  );
   if (stated.length === 0) {
-    const [hit] = statedServings(recipe);
-    return [
-      bad(
-        `servings source_text ${show(s.source_text)} does not say how many the recipe serves or makes. ` +
-          (hit ? `The recipe says ${show(hit.text)}. Quote those words.` : `Unless the recipe has words such as "Serves 4" or "Makes 12", return null for every field. Do not estimate.`),
-      ),
-    ];
-  }
-  if (s.max !== null && (s.value === null || s.max <= s.value)) {
-    return [bad(`servings max ${s.max} must be above value, or null when there is no range.`)];
+    return [bad(`servings source_text ${show(s.source_text)} does not say how many the recipe serves or makes. ${guidance}`)];
   }
 
   const failures: RuleFailure[] = [];
   const people = stated.filter((said) => said.people);
+  // A yield-only quote can omit a separate "Serves 6-8" sentence entirely.
+  const counts = s.value === null ? context.filter((said) => said.people) : people.filter((said) => said.value === s.value);
+  if (s.max === null && counts.length > 0 && counts.every((said) => said.max !== null)) {
+    const [range] = counts;
+    return [
+      bad(
+        `Quote the full range ${show(range.text)}. Set value to ${range.value} and max to ${range.max}.` +
+          (s.yield ? " Keep and quote any separate item yield too." : ""),
+      ),
+    ];
+  }
   const made = stated.flatMap((said) => (said.max === null ? [said.value] : [said.value, said.max]));
   // "Makes two dozen cookies" is 24 cookies or 2 "dozen cookies".
   const countsDozens = /\bdoz(?:ens?)?\b/i.test(s.yield?.unit ?? "");
   const allowed = {
     value: people.map((said) => said.value),
-    max: people.flatMap((said) => (said.max !== null && (s.value === null || includesNumber([said.value], s.value)) ? [said.max] : [])),
+    max: counts.flatMap((said) => (said.max === null ? [] : [said.max])),
     "yield.amount": countsDozens ? made.map((n) => n / 12) : made,
   };
   for (const [field, n] of [["value", s.value], ["max", s.max], ["yield.amount", s.yield?.amount ?? null]] as const) {
@@ -407,7 +422,7 @@ export function checkServings(s: Servings, recipe: string): RuleFailure[] {
     const numbers = [...new Set(allowed[field])];
     if (!isPositive(n)) failures.push(bad(`servings ${field} must be above 0, got ${n}.`));
     else if (!includesNumber(numbers, n)) {
-      const elsewhere = statedServings(recipe).find((said) => said.people);
+      const elsewhere = context.find((said) => said.people);
       const right =
         numbers.length === 0
           ? field === "value" && elsewhere

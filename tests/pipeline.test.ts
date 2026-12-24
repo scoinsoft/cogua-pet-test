@@ -80,6 +80,17 @@ describe("retry loop", () => {
     expect(result.totalUsd).toBeCloseTo(0.036);
   });
 
+  it("repairs a dropped upper bound without rereading the ingredients", async () => {
+    const source_text = "Serves 4-6";
+    const range = servings({ value: 4, max: 6, source_text });
+    const { model } = script([extraction([BEEF], { ...range, max: null }), repair({ servings: range })]);
+    const result = await parseRecipe("2 lbs ground beef. Serves 4-6.", { model, maxUsd: 1, log: () => {} });
+    expect(result.servings).toEqual(range);
+    expect(result.ingredients[0].passedOn).toBe(1);
+    expect(result.attempts[1].errorsSent).toMatchObject([{ target: "servings", failures: [{ rule: "SERVINGS_SOURCE" }] }]);
+    expect(result.needsLook).toEqual([]);
+  });
+
   it("retries guessed servings, then treats them as unknown", async () => {
     const guess = servings({ value: 6, source_text: null });
     const { model } = script([extraction([BEEF], guess), repair({ servings: guess }), repair({ servings: guess })]);

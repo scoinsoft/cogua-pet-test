@@ -476,7 +476,41 @@ describe("servings need words that say so", () => {
   it("does not take an ingredient count for servings", () => {
     const [failure] = checkServings(servings({ value: 4, source_text: "4 eggs" }), "4 eggs, 1 cup milk");
     expect(failure.message).toContain("return null for every field");
+    expect(failure.message).toContain("approximate");
+    expect(failure.message).toContain("false");
     expect(rules({}, "4 eggs, 1 cup milk")).toEqual([]);
+  });
+  it.each([
+    ["Serve 4 eggs on toast.", "Serve 4", 4],
+    ["Serve 4 eggs on toast. Serves 4.", "Serve 4", 4],
+    ["Makes 12 pancakes.", "Makes 12", 12],
+    ["Makes 12 pancakes. Serves 12.", "Makes 12", 12],
+    ["Serves 6-8.", "Serves 6", 6],
+    ["6 to 8 servings", "8 servings", 8],
+  ] as const)("rejects a quote that changes the meaning of %j", (recipe, source_text, value) => {
+    expect(rules({ value, source_text }, recipe)).toEqual(["SERVINGS_SOURCE"]);
+  });
+  it("accepts short quotes that keep the meaning of the original", () => {
+    expect(rules({ value: 4, source_text: "Serve 4" }, "Serve 4 people with rice.")).toEqual([]);
+    expect(rules({ value: 12, source_text: "Makes 12" }, "Makes 12 servings.")).toEqual([]);
+    expect(rules({ value: 6, max: 8, source_text: "Serves 6-8" }, "Soup. SERVES 6–8 people.")).toEqual([]);
+  });
+  it.each(["Serves 6-8", "6 to 8 servings", "Serves between 6 and 8"])("requires both ends of %j", (source_text) => {
+    expect(rules({ value: 6, source_text }, source_text)).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({ value: 6, max: 8, source_text }, source_text)).toEqual([]);
+  });
+  it("does not let a single yield replace a range of servings", () => {
+    const source_text = "Serves 6-8";
+    expect(rules({ yield: { amount: 6, unit: "servings" }, source_text }, source_text)).toEqual(["SERVINGS_SOURCE"]);
+  });
+  it("keeps a serving range even when the answer only quotes the yield", () => {
+    const recipe = "Makes 12 pancakes. Serves 6-8";
+    const made = { amount: 12, unit: "pancakes" };
+    expect(rules({ yield: made, source_text: "Makes 12 pancakes" }, recipe)).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({ yield: made, value: 6, max: 8, source_text: recipe }, recipe)).toEqual([]);
+  });
+  it("rejects an upper bound without a serving count", () => {
+    expect(rules({ max: 8 }, "4 eggs")).toEqual(["SERVINGS_SOURCE"]);
   });
   it("points at the words that do say so", () => {
     expect(checkServings(servings({ value: 6, max: 8, source_text: "6-8" }), CHILI)[0].message).toContain('The recipe says "serves 6-8".');
