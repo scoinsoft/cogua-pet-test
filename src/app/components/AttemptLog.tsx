@@ -1,9 +1,8 @@
+import { MAX_RETRIES } from "@/core/limits";
 import type { AttemptLog as Attempt, ParseResult } from "@/core/schema";
-import { failuresOn, plantedName, targetName, usd, type Row } from "../view";
+import { failuresOn, plantedName, targetName, tokenStats, usd, type Row } from "../view";
 import styles from "./AttemptLog.module.css";
 import ui from "./ui.module.css";
-
-const number = (n: number) => n.toLocaleString("en-US");
 
 export function AttemptLog({ result, rows }: { result: ParseResult; rows: Row[] }) {
   const { attempts, totalUsd } = result;
@@ -30,14 +29,12 @@ function Try({ a, retries, rows, last }: { a: Attempt; retries: number; rows: Ro
   const stats = [
     ["Time", `${(a.ms / 1000).toFixed(1)} s`],
     ["Cost", usd(a.costUsd)],
-    ["Tokens in", number(a.usage.input + a.usage.cacheWrite)],
-    ["cached", number(a.usage.cacheRead)],
-    ["out", number(a.usage.output)],
+    ...tokenStats(a.usage),
   ];
   return (
     <li className={styles.try}>
       <h3>
-        Try {a.attempt}, {retries === 0 ? "first answer" : `retry ${retries} of 2`}
+        Try {a.attempt}, {retries === 0 ? "first answer" : `retry ${retries} of ${MAX_RETRIES}`}
       </h3>
       <p>
         Asked for:{" "}

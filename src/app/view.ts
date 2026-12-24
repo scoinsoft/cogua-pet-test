@@ -2,7 +2,7 @@ import { findQuote } from "@/core/checker";
 import type { Fault } from "@/core/faults";
 import { locateAll, overlaps, type Span } from "@/core/locate";
 import { formatAmount, scaleIngredient } from "@/core/scale";
-import type { AttemptLog, CheckedIngredient, Ingredient, NeedsLook, ParseResult, RuleFailure, RuleId, Servings, Target } from "@/core/schema";
+import type { AttemptLog, CheckedIngredient, Ingredient, NeedsLook, ParseResult, RuleFailure, RuleId, Servings, Target, Usage } from "@/core/schema";
 
 // What the page says about a result. Plain functions, so they can be tested
 // without a browser.
@@ -249,3 +249,14 @@ export const targetName = (target: Target, rows: Row[]): string => {
 };
 
 export const usd = (n: number) => `$${n.toFixed(4)}`;
+
+/** "Tokens in" is the whole prompt, so it reads the same with a cold and a warm cache. */
+export function tokenStats({ input, output, cacheRead, cacheWrite }: Usage): [label: string, value: string][] {
+  const count = (n: number) => n.toLocaleString("en-US");
+  return [
+    ["Tokens in", count(input + cacheWrite + cacheRead)],
+    ["read from cache", count(cacheRead)],
+    ["written to cache", count(cacheWrite)],
+    ["Tokens out", count(output)],
+  ];
+}

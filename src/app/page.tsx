@@ -172,7 +172,7 @@ export default function Home() {
           !busy && (
             <p className={styles.empty}>
               You get each ingredient with its amount, its unit and the exact words it came from. Rules check every entry against your recipe. Anything
-              still wrong after two retries is listed under “Needs a look”.
+              still wrong after the retries is listed under “Needs a look”.
             </p>
           )
         )}

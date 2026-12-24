@@ -2,6 +2,7 @@ import { maxUsdPerRecipe, recipeId, recordSpend } from "./budget";
 import { canonicalise, checkDuplicates, checkIngredient, checkServings, isError } from "./checker";
 import { claude, isApiError, type RecipeModel, type RepairItem, type Reply } from "./claude";
 import { injectFault, type Fault } from "./faults";
+import { MAX_RETRIES } from "./limits";
 import { DEFAULT_MODEL } from "./models";
 import { norm } from "./normalize";
 import { costUsd, NO_USAGE } from "./pricing";
@@ -18,9 +19,6 @@ import {
   type Servings,
   type TargetFailures,
 } from "./schema";
-
-/** "2 tries max" is read as two retries after the first answer: three calls at most. */
-export const MAX_RETRIES = 2;
 
 export type ParseOptions = {
   model?: RecipeModel;

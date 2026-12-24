@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  isInRecipe, letterAt, outcomeText, parseCount, pastFailures, plantedText, rowsOf, scaledText, segmentsOf, servingsMode, targetName, type PassedRow,
+  isInRecipe, letterAt, outcomeText, parseCount, pastFailures, plantedText, rowsOf, scaledText, segmentsOf, servingsMode, targetName, tokenStats, type PassedRow,
 } from "../src/app/view";
 import type { AttemptLog, CheckedIngredient, NeedsLook, ParseResult, RuleId, Target } from "../src/core/schema";
 import { ingredient, servings } from "./helpers";
@@ -21,6 +21,16 @@ const outcome = (r: ParseResult) => outcomeText(r, rowsOf(r));
 
 it("names rows A to Z, then AA", () => {
   expect([0, 25, 26, 27, 52].map(letterAt)).toEqual(["A", "Z", "AA", "AB", "BA"]);
+});
+
+it("counts the whole prompt as tokens in, with a cold and a warm cache", () => {
+  const usage = { input: 137, output: 526, cacheRead: 0, cacheWrite: 0 };
+  expect(tokenStats({ ...usage, cacheWrite: 2369 })).toEqual([
+    ["Tokens in", "2,506"], ["read from cache", "0"], ["written to cache", "2,369"], ["Tokens out", "526"],
+  ]);
+  expect(tokenStats({ ...usage, cacheRead: 2369 }).slice(0, 3)).toEqual([
+    ["Tokens in", "2,506"], ["read from cache", "2,369"], ["written to cache", "0"],
+  ]);
 });
 
 it("keeps an entry that needs a look in its place, and closes gaps in the letters", () => {
