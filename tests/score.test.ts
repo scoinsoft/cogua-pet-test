@@ -13,7 +13,7 @@ const GOLD: Gold = {
 const EGG = ingredient({ index: 1, name: "egg", unit: null, source_text: "2 eggs" });
 
 const result = (ings: Ingredient[], over: Partial<ParseResult> = {}): ParseResult => ({
-  servings: NO_SERVINGS, notIngredients: [], needsLook: [], attempts: [], totalUsd: 0,
+  model: "claude-sonnet-5-6", servings: NO_SERVINGS, notIngredients: [], needsLook: [], attempts: [], totalUsd: 0,
   ingredients: ings.map((i) => ({ ...i, status: "ok", passedOn: 1, warnings: [] })),
   ...over,
 });

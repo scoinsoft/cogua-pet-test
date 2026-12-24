@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import type { RecipeModel, Reply } from "../src/core/claude";
 import type { Fault } from "../src/core/faults";
+import type { ModelId } from "../src/core/models";
 import { parseRecipe } from "../src/core/pipeline";
 import type { Extraction, Ingredient, Repair, Servings } from "../src/core/schema";
 import { ingredient, servings } from "./helpers";
@@ -17,7 +18,7 @@ const extraction = (ingredients: Ingredient[], s: Servings = FOUR) => reply<Extr
 const repair = (over: Partial<Repair>) => reply<Repair>({ fixes: [], merged_away: [], servings: null, ...over });
 
 /** Plays back replies in order and records what it was asked. */
-function script(replies: (Reply<Extraction> | Reply<Repair> | Error)[], maxCost = 0.01) {
+function script(replies: (Reply<Extraction> | Reply<Repair> | Error)[], maxCost = 0.01, id: ModelId = "claude-sonnet-5-6") {
   const calls: { kind: string; input: unknown }[] = [];
   const next = (kind: string, input: unknown) => {
     calls.push({ kind, input });
@@ -27,6 +28,7 @@ function script(replies: (Reply<Extraction> | Reply<Repair> | Error)[], maxCost 
     return r;
   };
   const model: RecipeModel = {
+    id,
     extract: async (_, errors) => next("extract", errors) as Reply<Extraction>,
     repair: async (_, items) => next("repair", items) as Reply<Repair>,
     maxCost: { extract: () => maxCost, repair: () => maxCost },
@@ -140,6 +142,15 @@ describe("spend cap", () => {
     const { model, calls } = script([], 0.02);
     expect((await run(model, { maxUsd: 0.001 })).needsLook).toMatchObject([{ target: "recipe", reason: "budget" }]);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("choice of model", () => {
+  it("charges the price of the model that ran, and names it in the result", async () => {
+    const { model } = script([extraction([BEEF, ONION])], 0.01, "claude-haiku-5-5");
+    const result = await run(model);
+    expect(result.model).toBe("claude-haiku-5-5");
+    expect(result.totalUsd).toBeCloseTo(0.0006, 10);
   });
 });
 

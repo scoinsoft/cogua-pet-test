@@ -1,13 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { ZodType } from "zod";
+import type { ModelId } from "./models";
 import { worstCaseUsd } from "./pricing";
 import { ExtractionSchema, RepairSchema, type Extraction, type Ingredient, type Repair, type Servings, type Usage } from "./schema";
 import { UNIT_NAMES } from "./units";
 
 // The only file that knows about the Anthropic SDK.
 
-export const MODEL = "claude-sonnet-5-6";
 export const EFFORT = "low";
 export const MAX_TOKENS = { extract: 8000, repair: 4000 };
 
@@ -21,6 +21,8 @@ export type RepairItem = {
 };
 
 export interface RecipeModel {
+  /** Decides the price of each call. */
+  id: ModelId;
   extract(recipe: string, errors: string[]): Promise<Reply<Extraction>>;
   repair(recipe: string, items: RepairItem[]): Promise<Reply<Repair>>;
   /** Upper bounds, so that the spend cap can refuse a call before making it. */
@@ -76,12 +78,18 @@ const repairFormat = zodOutputFormat(RepairSchema);
 
 let client: Anthropic | undefined;
 
-async function ask<T>(prompt: string, maxTokens: number, format: typeof extractFormat | typeof repairFormat, schema: ZodType<T>): Promise<Reply<T>> {
+async function ask<T>(
+  model: ModelId,
+  prompt: string,
+  maxTokens: number,
+  format: typeof extractFormat | typeof repairFormat,
+  schema: ZodType<T>,
+): Promise<Reply<T>> {
   client ??= new Anthropic();
   // create() and not parse(): parse() throws on cut-short JSON, and the thrown
   // error does not say how many tokens that reply cost.
   const response = await client.messages.create({
-    model: MODEL,
+    model,
     max_tokens: maxTokens,
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: prompt }],
@@ -104,17 +112,18 @@ async function ask<T>(prompt: string, maxTokens: number, format: typeof extractF
   }
 }
 
-const bound = (prompt: string, maxTokens: number, format: { schema: unknown }) =>
-  worstCaseUsd(SYSTEM.length + prompt.length + JSON.stringify(format.schema).length, maxTokens);
+const bound = (model: ModelId, prompt: string, maxTokens: number, format: { schema: unknown }) =>
+  worstCaseUsd(model, SYSTEM.length + prompt.length + JSON.stringify(format.schema).length, maxTokens);
 
-export const claude: RecipeModel = {
-  extract: (recipe, errors) => ask(extractPrompt(recipe, errors), MAX_TOKENS.extract, extractFormat, ExtractionSchema),
-  repair: (recipe, items) => ask(repairPrompt(recipe, items), MAX_TOKENS.repair, repairFormat, RepairSchema),
+export const claude = (id: ModelId): RecipeModel => ({
+  id,
+  extract: (recipe, errors) => ask(id, extractPrompt(recipe, errors), MAX_TOKENS.extract, extractFormat, ExtractionSchema),
+  repair: (recipe, items) => ask(id, repairPrompt(recipe, items), MAX_TOKENS.repair, repairFormat, RepairSchema),
   maxCost: {
-    extract: (recipe, errors) => bound(extractPrompt(recipe, errors), MAX_TOKENS.extract, extractFormat),
-    repair: (recipe, items) => bound(repairPrompt(recipe, items), MAX_TOKENS.repair, repairFormat),
+    extract: (recipe, errors) => bound(id, extractPrompt(recipe, errors), MAX_TOKENS.extract, extractFormat),
+    repair: (recipe, items) => bound(id, repairPrompt(recipe, items), MAX_TOKENS.repair, repairFormat),
   },
-};
+});
 
 /**
  * The SDK takes a key, a token or a saved `ant auth login` profile, so ask it

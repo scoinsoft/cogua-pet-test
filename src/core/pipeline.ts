@@ -2,6 +2,7 @@ import { maxUsdPerRecipe, recipeId, recordSpend } from "./budget";
 import { canonicalise, checkDuplicates, checkIngredient, checkServings, isError } from "./checker";
 import { claude, isApiError, type RecipeModel, type RepairItem, type Reply } from "./claude";
 import { injectFault, type Fault } from "./faults";
+import { DEFAULT_MODEL } from "./models";
 import { norm } from "./normalize";
 import { costUsd, NO_USAGE } from "./pricing";
 import {
@@ -40,7 +41,7 @@ const STOPPED: Record<string, string> = {
 const stoppedMessage = (stopReason: string) => STOPPED[stopReason] ?? `The model stopped early (${stopReason}).`;
 
 export async function parseRecipe(recipe: string, options: ParseOptions = {}): Promise<ParseResult> {
-  const { model = claude, fault = null, maxUsd = maxUsdPerRecipe(), log = console.log } = options;
+  const { model = claude(DEFAULT_MODEL), fault = null, maxUsd = maxUsdPerRecipe(), log = console.log } = options;
 
   // An entry is either accepted, or pending with the reasons it was rejected.
   const accepted = new Map<number, CheckedIngredient>();
@@ -168,7 +169,7 @@ export async function parseRecipe(recipe: string, options: ParseOptions = {}): P
       if (recipeFailures) recipeFailures = [failure("NO_USABLE_OUTPUT", stoppedMessage(reply.stopReason))];
     }
 
-    const cost = costUsd(reply.usage);
+    const cost = costUsd(model.id, reply.usage);
     totalUsd += cost;
     recordSpend(cost);
     const entry: AttemptLog = {
@@ -184,7 +185,7 @@ export async function parseRecipe(recipe: string, options: ParseOptions = {}): P
       faultInjected: fault && (attempt === 1 || fault === "always") ? fault : null,
     };
     attempts.push(entry);
-    log(JSON.stringify({ recipe: recipeId(recipe), ...entry }));
+    log(JSON.stringify({ recipe: recipeId(recipe), model: model.id, ...entry }));
 
     if (reply.stopReason === "refusal" || reply.stopReason === "api_error") {
       stoppedBy = reply.stopReason;
@@ -201,6 +202,7 @@ export async function parseRecipe(recipe: string, options: ParseOptions = {}): P
   }));
 
   return {
+    model: model.id,
     // Unverified servings are treated as unknown, so the page asks.
     servings: servings ?? NO_SERVINGS,
     ingredients: [...accepted.values()].sort((a, b) => a.index - b.index),

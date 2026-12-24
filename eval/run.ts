@@ -1,23 +1,32 @@
 // npm run eval                    run the 3 recipes and compare with eval/gold
+// npm run eval -- --model claude-haiku-5-5    the same with another model
 // npm run eval -- --strict        exit 1 if anything is wrong, for CI
 // npm run eval -- --fault unit    plant an error in the first answer of each recipe
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { EFFORT, isApiError, isCredentialError, MODEL } from "../src/core/claude";
+import { claude, EFFORT, isApiError, isCredentialError } from "../src/core/claude";
 import { FAULTS, type Fault } from "../src/core/faults";
+import { DEFAULT_MODEL, MODEL_IDS, type ModelId } from "../src/core/models";
 import { parseRecipe } from "../src/core/pipeline";
 import { SAMPLES } from "../src/core/samples";
 import { FIELDS, score, type Gold, type Score } from "./score";
 import type { ParseResult } from "../src/core/schema";
 
-const LAST_RUN = new URL("./last-run.txt", import.meta.url);
-
-const { values } = parseArgs({ options: { strict: { type: "boolean", default: false }, fault: { type: "string" } } });
+const { values } = parseArgs({
+  options: { strict: { type: "boolean", default: false }, fault: { type: "string" }, model: { type: "string", default: DEFAULT_MODEL } },
+});
 const fault = (values.fault ?? null) as Fault | null;
 if (fault && !FAULTS.includes(fault)) {
   console.error(`--fault must be one of: ${FAULTS.join(", ")}`);
   process.exit(2);
 }
+
+const model = values.model as ModelId;
+if (!MODEL_IDS.includes(model)) {
+  console.error(`--model must be one of: ${MODEL_IDS.join(", ")}`);
+  process.exit(2);
+}
+const LAST_RUN = new URL(`./last-run.${model}.txt`, import.meta.url);
 
 type Run = { title: string; result: ParseResult; score: Score };
 
@@ -25,7 +34,7 @@ async function runAll(): Promise<Run[]> {
   return Promise.all(
     SAMPLES.map(async ({ id, title, text }) => {
       const gold: Gold = JSON.parse(readFileSync(new URL(`./gold/${id}.json`, import.meta.url), "utf8"));
-      const result = await parseRecipe(text, { fault, log: () => {} });
+      const result = await parseRecipe(text, { model: claude(model), fault, log: () => {} });
       return { title, result, score: score(gold, result) };
     }),
   );
@@ -40,7 +49,7 @@ function table(rows: string[][]): string {
 }
 
 function report(runs: Run[]): string {
-  const out = [`${MODEL}, effort ${EFFORT}, ${new Date().toISOString().slice(0, 10)}${fault ? `, planted error: ${fault}` : ""}`];
+  const out = [`${model}, effort ${EFFORT}, ${new Date().toISOString().slice(0, 10)}${fault ? `, planted error: ${fault}` : ""}`];
 
   for (const { title, result, score: s } of runs) {
     out.push("", title);

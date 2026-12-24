@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ModelId } from "./models";
 
 // These schemas are sent to the model as its output format, so every key must
 // always be present: use .nullable(), never .optional().
@@ -120,6 +121,8 @@ export type CheckedIngredient = Ingredient & {
 };
 
 export type ParseResult = {
+  /** The model that read this recipe. */
+  model: ModelId;
   servings: Servings;
   ingredients: CheckedIngredient[];
   notIngredients: Extraction["not_ingredients"];
