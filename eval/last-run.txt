@@ -1,0 +1,33 @@
+claude-sonnet-5-6, effort low, 2026-12-23
+
+Grandma's chili
+  RIGHT         2 lb ground beef
+  RIGHT         1 onion
+  RIGHT         1 can kidney beans
+  RIGHT         1 tbsp chili powder
+  RIGHT         1 can crushed tomatoes
+  RIGHT         no amount salt
+  RIGHT         servings
+
+Pancakes
+  RIGHT         200 g flour
+  RIGHT         2 eggs
+  RIGHT         300 ml milk
+  RIGHT         1 tbsp sugar
+  RIGHT         1 tsp baking powder
+  RIGHT         1 pinch salt
+  RIGHT         servings
+
+Lemon garlic pasta
+  RIGHT         8 oz spaghetti
+  RIGHT         3 clove garlic
+  RIGHT         1/4 cup olive oil
+  RIGHT         1 lemon
+  RIGHT         no amount parmesan
+  RIGHT         servings
+
+recipe              right   name  amount   unit  alternative  quote  servings  needs look  calls  tokens in  cached  tokens out     cost
+Grandma's chili       6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1        137    2347         526  $0.0058
+Pancakes              6/6    6/6     6/6    6/6          6/6    6/6       1/1           0      1        103    2347         484  $0.0053
+Lemon garlic pasta    5/5    5/5     5/5    5/5          5/5    5/5       1/1           0      1        133    2347         571  $0.0062
+total               17/17  17/17   17/17  17/17        17/17  17/17       3/3           0      3        373    7041        1581  $0.0173
