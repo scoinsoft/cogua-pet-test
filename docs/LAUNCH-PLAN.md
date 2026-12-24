@@ -8,8 +8,8 @@ Each week has three lines of work: what the user sees, how good the reading is, 
 
 | Week | For the user | For the reading | For running it | Done when |
 |---|---|---|---|---|
-| 1 | The current flow, hosted. Sign-in by email link. Every recipe you read is kept in your history. A privacy page, and a button that deletes your data. | A "this is wrong" and a "something is missing" button on every result. Eval grows from 3 recipes to 40. | A database, holding the limit per user and the daily budget. A Console spend limit. Error alerts. Tests, build and eval on every change. A staging copy. Logs that no longer quote the recipe. A page with the numbers below. | 20 people I know use it without me in the room, and the numbers come from real use |
-| 2 | Fixing a "needs a look" entry on the page, and correcting any other entry. Switching between US and metric units. Copy and print. | Every fix is saved as a new test case. Eval grows to 150, with recipes written to attack it. A new rule warns when an amount in the recipe is in no entry. When two readings are both in the text, the page shows both. | The eval runs before each prompt change and blocks a bad one. It also runs every night, to catch a change in the model. Backups, with one restore tried. Fixing in batches: the worker server, the admin list and the review page, described below. | 200 users, a bad prompt change is blocked by the eval, the restore worked, and a batch of 25 comes back with proposals in under 10 minutes |
+| 1 | The current flow, hosted. Sign-in by email link. Every recipe you read is kept in your history. A privacy page, and a button that deletes your data. | A "this is wrong" and a "something is missing" button on every result. Eval grows from 3 recipes to 40. Common units that are missing today are added, and every unknown unit is counted. | A database, holding the limit per user and the daily budget. A Console spend limit. Error alerts. Tests, build and eval on every change. A staging copy. Logs that no longer quote the recipe. A page with the numbers below. | 20 people I know use it without me in the room, and the numbers come from real use |
+| 2 | Fixing a "needs a look" entry on the page, and correcting any other entry. Switching between US and metric units. Copy and print. | Every fix is saved as a new test case. Eval grows to 150, with recipes written to attack it. A new rule warns when an amount in the recipe is in no entry. When two readings are both in the text, the page shows both. A unit we don't know is shown in the recipe's own word, with a "check the unit" mark. | The eval runs before each prompt change and blocks a bad one. It also runs every night, to catch a change in the model. Backups, with one restore tried. Fixing in batches: the worker server, the admin list and the review page, described below. A "suggested units" list on the admin page, if the counts from week 1 call for it. | 200 users, a bad prompt change is blocked by the eval, the restore worked, and a batch of 25 comes back with proposals in under 10 minutes |
 | 3 | Pasting a link to a recipe. Sharing a result by link. A waiting list with invites. A pass over phone layout, keyboard use and screen readers. A help page. | Eval grows to 300. A trial of Haiku for the first try and Sonnet for the retries, on the eval first and then on one user in ten. | Saved results for repeated recipes. A queue for busy moments. A load test at 5 times the expected peak. An off switch for AI calls, and one for each new feature. A security check of sign-in, limits, link reading and the review page. A status page. Review by group, so one decision covers every entry that failed the same way. | 1,000 users, the load test passes, and the off switch was used once on staging |
 | 4 | Opening in steps: 2,500, 5,000, then 10,000. No new features, only fixes. | Reading the corrections and the review queue every day and adding them to the eval. | Watching the numbers. Written steps for each alert. | Each step holds for a day before the next |
 
@@ -51,6 +51,24 @@ An entry the user has already fixed leaves the list, and their fix stays.
 
 In week 3 the page groups entries that failed the same way, so one batch and one decision can cover the group.
 
+## Growing the list of units
+
+The app keeps one list of units. The AI gets the names with every call, and the checker uses the same list, with the other spellings and the type of each unit. Adding one is a small change today. What is missing is knowing which ones to add.
+
+"Needs a look" alone does not show that. For "3 ears corn" the AI may answer 3 with no unit, because "ear" is not on the list, and that passes. Or it says "ear", is corrected, and passes on the second try. So the app has to count these cases itself.
+
+1. **Week 1: add and count.** I add the common units that are missing, such as ear, envelope, carton, fillet and sheet. From then on the app saves each unknown unit with a count and the ingredient line it came from. It looks at every try, not only the last one, and at entries that passed with no unit where an unlisted word follows the number.
+2. **Week 2: show the cook.** When a recipe uses a unit we don't know, the page shows the recipe's own word with a "check the unit" mark. The amount still scales, and no word is lost while the list catches up.
+3. **Week 2, if needed: suggest and approve.** The admin page lists the unknown units, most frequent first. For each one the admin adds it as a new unit, adds it as a spelling of a unit we have, or rejects it. I build this only if week 1 keeps finding new ones. A list of units tends to settle quickly, and until then I add them by hand.
+
+Three rules keep the list safe:
+
+- **Every new unit is tested.** It needs a type (weight, volume, count or approximate), its spellings and an example line that becomes a test. It goes live only after the tests and the eval pass, because a careless one weakens the checker: "can" is also a verb, and "clove" is also a spice. Approved units go out together, so one eval run covers them all.
+- **Only an admin changes it.** The list is part of what the AI is told, so users can lead to a suggestion but never edit the list.
+- **There is one list for everyone.** All calls share the same cached instructions, which keeps them cheap. A list for each user would lose that.
+
+A longer list does not fix every wrong unit. When the AI reads 15 cans in "1 (15 oz) can", both units are already on the list. The checker catches that, and the retry or the review corrects it.
+
 ## What I cut
 
 - Photos of recipes. Text and links first, because they are the cheapest way to learn whether the reading is good.
@@ -58,10 +76,10 @@ In week 3 the page groups entries that failed the same way, so one batch and one
 - Meal plans and shopping lists.
 - Native apps. The page works on a phone.
 - Passwords and teams.
-- A full admin panel. The review page is the only admin screen, and I'll use the database directly for the rest.
+- A full admin panel. The review page, with the suggested units, is the only admin screen, and I'll use the database directly for the rest.
 - Fixes that apply themselves. Every one waits for a person, until the numbers say otherwise.
 
-If I fall behind, the order is: links, sharing, switching units, review by group, saved results, then the 5,000 step. The spend limits, the eval and the off switch stay.
+If I fall behind, the order is: suggested units, links, sharing, switching units, review by group, saved results, then the 5,000 step. The spend limits, the eval and the off switch stay.
 
 ## How I know it's working
 
@@ -86,6 +104,7 @@ The goals are starting guesses. I'll reset them after week 1 with real numbers.
 - **The AI account's rate limit is too low.** I already hit it by running ten evals at once. I'd ask for a higher limit in week 1. The larger eval reads a few recipes at a time, and the queue in week 3 smooths out the peaks.
 - **The AI service goes down.** Pasted recipes are saved and read later, and the page says so.
 - **Real recipes are messier than the test ones.** That is what week 2 is for.
+- **A new unit breaks a reading that worked.** The tests and the eval run before it goes live, and removing it from the list undoes it.
 - **The review list grows faster than I can read it.** At 10,000 users it could be over 100 entries a day. Review by group cuts that down. The list is sorted by how many users an entry affects, and the user can still fix their own.
 - **The agent is fooled by a hostile recipe.** It can only return a proposal. It cannot apply one, and Claude Code runs with no tools on a server that cannot reach the database. The proposal goes through the same checker.
 - **The Claude Code plan may not allow this use.** Anthropic's terms keep a plan sign-in for the person who bought it, and point products and unattended runs to an API key. Sending users' recipes through a signed-in server is close to that line. I'd confirm it with Anthropic before week 2. If the answer is no, the same worker runs Claude Code with an API key. Nothing else in the design changes, and the cost becomes about $0.03 a proposal, at a guess, under its own daily limit.
