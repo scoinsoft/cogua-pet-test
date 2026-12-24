@@ -9,7 +9,7 @@ import { FAULTS, type Fault } from "../src/core/faults";
 import { DEFAULT_MODEL, MODEL_IDS, type ModelId } from "../src/core/models";
 import { parseRecipe } from "../src/core/pipeline";
 import { SAMPLES } from "../src/core/samples";
-import { FIELDS, score, type Gold, type Score } from "./score";
+import { score, SUMMARY_HEAD, summaryRow, type Gold, type Score } from "./score";
 import type { ParseResult } from "../src/core/schema";
 
 const { values } = parseArgs({
@@ -64,28 +64,24 @@ function report(runs: Run[]): string {
     }
   }
 
-  const row = (name: string, group: Run[]): string[] => {
-    const expected = sum(group, (r) => r.score.expected);
-    return [
-      name,
-      `${sum(group, (r) => r.score.right)}/${expected}`,
-      ...FIELDS.map((f) => `${sum(group, (r) => r.score.fields[f])}/${expected}`),
-      `${sum(group, (r) => (r.score.servings ? 0 : 1))}/${group.length}`,
-      String(sum(group, (r) => r.result.needsLook.length)),
-      String(sum(group, (r) => r.result.attempts.length)),
-      String(sum(group, (r) => sumUsage(r, "input") + sumUsage(r, "cacheWrite") + sumUsage(r, "cacheRead"))),
-      String(sum(group, (r) => sumUsage(r, "cacheRead"))),
-      String(sum(group, (r) => sumUsage(r, "cacheWrite"))),
-      String(sum(group, (r) => sumUsage(r, "output"))),
-      usd(sum(group, (r) => r.result.totalUsd)),
-    ];
-  };
+  const usage = (name: string, group: Run[]): string[] => [
+    name,
+    String(sum(group, (r) => r.result.attempts.length)),
+    String(sum(group, (r) => sumUsage(r, "input") + sumUsage(r, "cacheWrite") + sumUsage(r, "cacheRead"))),
+    String(sum(group, (r) => sumUsage(r, "cacheRead"))),
+    String(sum(group, (r) => sumUsage(r, "cacheWrite"))),
+    String(sum(group, (r) => sumUsage(r, "output"))),
+    usd(sum(group, (r) => r.result.totalUsd)),
+  ];
+  const scores = runs.map((r) => r.score);
   out.push(
     "",
+    table([SUMMARY_HEAD, ...runs.map((r) => summaryRow(r.title, [r.score])), summaryRow("total", scores)]),
+    "",
     table([
-      ["recipe", "right", ...FIELDS, "servings", "needs look", "calls", "tokens in", "cache read", "cache written", "tokens out", "cost"],
-      ...runs.map((r) => row(r.title, [r])),
-      row("total", runs),
+      ["recipe", "calls", "tokens in", "cache read", "cache written", "tokens out", "cost"],
+      ...runs.map((r) => usage(r.title, [r])),
+      usage("total", runs),
     ]),
   );
   return out.join("\n") + "\n";
@@ -98,8 +94,7 @@ try {
   const text = report(runs);
   console.log(text);
   if (!fault) writeFileSync(LAST_RUN, text);
-  const perfect = runs.every((r) => !r.score.servings && r.score.lines.every((l) => l.status === "right"));
-  if (values.strict && !perfect) process.exitCode = 1;
+  if (values.strict && !runs.every((r) => r.score.perfect)) process.exitCode = 1;
 } catch (e) {
   if (isCredentialError(e)) console.error("No working Anthropic credentials. Copy .env.example to .env and set ANTHROPIC_API_KEY.");
   else if (isApiError(e)) console.error(`The AI service could not be reached: ${(e as Error).message}`);

@@ -18,9 +18,10 @@ The answers in `gold/` were decided from the recipe text before the recipe reade
 
 ## How answers are compared
 
-- Entries are paired by quoted text first, then by name. An entry that is missing, extra or on the needs-a-look list counts as wrong.
+- Entries are paired by quoted text first, then by name. An entry that is missing, extra or on the needs-a-look list is not right, and has its own column in the summary.
 - Names ignore case and a plural s. `also` lists other names that are just as right.
 - Amounts must be equal. Units must be equal after `lbs` becomes `lb`.
 - An alternative must have the right amount and unit. Its wording may differ.
 - Quotes may be a little longer or shorter than the gold quote, because "about half a box" and "half a box" are both exact quotes. The checker has already made sure that the quote is in the recipe.
-- Notes are not scored. They are free text.
+- Notes are not scored. They are free text. Neither is "about" in the servings.
+- In the summary, `wrong`, `missing` and `extra` count ingredients. `unresolved` counts the whole needs-a-look list, with servings, so it can overlap with `missing` and `servings`. `result` is the verdict: `ok` only when everything is right and nothing is left over.
