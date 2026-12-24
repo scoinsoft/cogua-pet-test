@@ -56,7 +56,7 @@ not_ingredients: foods that the author removed or advises against, and steps or 
 
 Servings:
 - value: how many people it serves, or the lower end of a range, with max as the upper end.
-- yield: when the recipe says how many items it makes ("makes 20 cookies"). Then value and max are null.
+- yield: when the recipe says how many items it makes ("makes 20 cookies" is amount 20, unit "cookies", spelled as in the recipe). Then value and max are null.
 - approximate: true for "about" and similar words.
 - source_text: the exact words of the recipe.
 - When the recipe does not say, every field is null and approximate is false. Never estimate.`;
