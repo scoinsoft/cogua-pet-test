@@ -16,7 +16,8 @@ npm run dev              # http://localhost:3000
 
 | Command | What it does | Cost |
 |---|---|---|
-| `npm run eval` | Runs all 3 recipes against the answers in `eval/gold` and shows what was right and wrong. Saves the report to `eval/last-run.txt`. | 3 to 9 AI calls |
+| `npm run eval` | Runs all 3 recipes against the answers in `eval/gold` and shows what was right and wrong. Saves the report in `eval`. | 3 to 9 AI calls |
+| `npm run eval -- --model claude-haiku-5-5` | The same on Haiku. | 3 to 9 AI calls |
 | `npm run eval -- --fault unit` | The same, with an error planted in each first answer, to show the retry. | 6 to 9 AI calls |
 | `npm run check:fixture` | Runs the checker on a made-up bad answer that breaks every rule. | Free |
 | `npm test` | Unit tests for the checker, the retry loop, scaling and the scoring. | Free |
@@ -32,7 +33,8 @@ recipe ─> AI ─> checker ─> passed ─────────────�
                with the checker's errors
 ```
 
-- `src/core/claude.ts` is the only file that talks to the AI. The model is Claude Sonnet 5.6.
+- `src/core/claude.ts` is the only file that talks to the AI. You choose the model on the page: Claude Sonnet 5.6 (the default) or Claude Haiku 5.5.
+- `src/core/models.ts` lists the models and their prices.
 - `src/core/checker.ts` holds the rules. It is plain code with no AI in it.
 - `src/core/pipeline.ts` runs the retries, the spend cap and the log.
 
@@ -67,20 +69,27 @@ If the recipe doesn't say how many it serves, the page asks and keeps scaling of
 
 ## Cost per recipe
 
-**About half a cent, or one cent when the prompt is not cached yet.** Measured on Claude Sonnet 5.6 on 23 December 2026:
+**On Sonnet, about half a cent, or one cent when the prompt is not cached yet. On Haiku, under a tenth of a cent.** Measured on 23 December 2026:
 
-| Case | Cost per recipe |
-|---|---|
-| Passes first time, prompt cached | $0.005 to $0.007 |
-| Passes first time, first call after a quiet spell | about $0.011 |
-| One retry | about $0.010 to $0.012 |
-| Two retries, ends on "needs a look" | about $0.014 |
+| Case | Sonnet 5.6 | Haiku 5.5 |
+|---|---|---|
+| Passes first time, prompt cached | $0.005 to $0.007 | $0.0003 to $0.0006 |
+| Passes first time, first call after a quiet spell | about $0.011 | $0.0005 to $0.0009 |
+| One retry | about $0.010 to $0.011 | about $0.0007 |
+| Two retries, ends on "needs a look" | about $0.014 | about $0.0008 |
 
 The rules for the AI are the same for every recipe, so the API caches them for a few minutes and charges less for them. The retry rows are averages of eval runs with planted errors. A longer recipe costs more.
 
 ## Eval result
 
-All 17 ingredients and all 3 servings answers were right in each of the 4 plain runs that finished. The latest report is in `eval/last-run.txt`. Two more runs stopped with a rate limit error, because I had started too many at once.
+| Model | Plain runs | Ingredients right | Servings right | Cost of a run |
+|---|---|---|---|---|
+| Sonnet 5.6 | 3 | 17 of 17 every time | 3 of 3 every time | $0.017 to $0.034 |
+| Haiku 5.5 | 5 | 16 of 17 in four runs, 17 of 17 in one | 3 of 3 every time | $0.0013 to $0.0023 |
+
+These runs use the current prompt. The latest report for each model is in `eval/last-run.<model>.txt`.
+
+**Why Sonnet is the default:** Haiku costs 13 to 16 times less, but it usually reads "half a box of spaghetti (8oz)" as half a box instead of 8 oz. Both are in the text, so the checker accepts the answer and nobody is warned. With an earlier version of the prompt, Haiku also shortened "ground beef" to "beef" once.
 
 Three short recipes are a small test. They show that the known traps are handled, not that every recipe will be. On messier text the checker did find real mistakes. For "salt and pepper to taste" the AI used the same quote for both, and fixed it on the second try.
 
@@ -97,12 +106,12 @@ Before real users:
 4. **A spend limit in the Anthropic Console.** It holds even if this code is wrong.
 5. **The daily count in a database,** with a limit per user, so one person cannot use up everyone's budget.
 6. **Saved results for identical recipes,** so the same text is never paid for twice.
-7. **A cheaper model for the first try,** if the eval shows it is good enough. The checker already decides when to try again.
+7. **Haiku for the first try and Sonnet for the retries,** if a larger eval supports it. Today it would not be safe, because the checker cannot see the mistake Haiku makes most.
 
 ## AI tools used
 
 - **Claude Code** for planning, code, tests.
-- **Claude Sonnet 5.6** inside the app, to read the recipes.
+- **Claude Sonnet 5.6 and Claude Haiku 5.5** inside the app, to read the recipes.
 
 ## Left out on purpose
 

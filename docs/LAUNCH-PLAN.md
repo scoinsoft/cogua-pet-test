@@ -30,7 +30,7 @@ If I fall behind, saved results go first, then the 5,000 step. The spend limits,
 | Does it know when it's unsure? | Recipes with a "needs a look" entry | under 10% | Look at which rule fires most |
 | Do people come back? | Users who read a second recipe within 7 days | over 30% | Talk to 5 who didn't |
 | Is it fast? | Time for 95% of recipes | under 15 s | Show results as they pass |
-| Can we afford it? | Cost per recipe, and today's spend against the limit | under $0.02 | Try a cheaper model on the eval |
+| Can we afford it? | Cost per recipe, and today's spend against the limit | under $0.02 | Move easy recipes to Haiku, once the larger eval says which ones are safe |
 
 The goals are starting guesses. I'll reset them after week 1 with real numbers.
 
