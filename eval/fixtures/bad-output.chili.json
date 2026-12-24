@@ -1,0 +1,13 @@
+{
+  "servings": { "value": 4, "max": null, "yield": null, "approximate": false, "source_text": null },
+  "ingredients": [
+    { "index": 0, "name": "ground beef", "amount": 2, "amount_max": null, "unit": "lb", "note": null, "alternative": null, "source_text": "2 pounds of ground beef" },
+    { "index": 1, "name": "onion", "amount": -1, "amount_max": null, "unit": null, "note": "diced", "alternative": null, "source_text": "1 onion diced" },
+    { "index": 2, "name": "15 oz kidney beans", "amount": 1, "amount_max": null, "unit": "can", "note": "drained", "alternative": null, "source_text": "1 (15 oz) can kidney beans drained" },
+    { "index": 3, "name": "chili powder", "amount": 1, "amount_max": null, "unit": "smidgen", "note": null, "alternative": { "text": "2 if you like it hot", "amount": 3, "unit": "tbsp" }, "source_text": "1 tbsp chili powder (2 if you like it hot)" },
+    { "index": 4, "name": "crushed tomatoes", "amount": 28, "amount_max": null, "unit": "oz", "note": null, "alternative": null, "source_text": "1 can crushed tomatoes" },
+    { "index": 5, "name": "tomatoes", "amount": null, "amount_max": null, "unit": null, "note": null, "alternative": null, "source_text": "1 can crushed tomatoes" },
+    { "index": 6, "name": "salt", "amount": null, "amount_max": null, "unit": "pinch", "note": "to taste", "alternative": null, "source_text": "salt to taste" }
+  ],
+  "not_ingredients": []
+}

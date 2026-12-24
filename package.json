@@ -9,7 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "eval": "node --env-file-if-exists=.env --import tsx eval/run.ts"
+    "eval": "node --env-file-if-exists=.env --import tsx eval/run.ts",
+    "check:fixture": "tsx eval/check-fixture.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
