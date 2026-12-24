@@ -73,8 +73,9 @@ function report(runs: Run[]): string {
       `${sum(group, (r) => (r.score.servings ? 0 : 1))}/${group.length}`,
       String(sum(group, (r) => r.result.needsLook.length)),
       String(sum(group, (r) => r.result.attempts.length)),
-      String(sum(group, (r) => sumUsage(r, "input") + sumUsage(r, "cacheWrite"))),
+      String(sum(group, (r) => sumUsage(r, "input") + sumUsage(r, "cacheWrite") + sumUsage(r, "cacheRead"))),
       String(sum(group, (r) => sumUsage(r, "cacheRead"))),
+      String(sum(group, (r) => sumUsage(r, "cacheWrite"))),
       String(sum(group, (r) => sumUsage(r, "output"))),
       usd(sum(group, (r) => r.result.totalUsd)),
     ];
@@ -82,7 +83,7 @@ function report(runs: Run[]): string {
   out.push(
     "",
     table([
-      ["recipe", "right", ...FIELDS, "servings", "needs look", "calls", "tokens in", "cached", "tokens out", "cost"],
+      ["recipe", "right", ...FIELDS, "servings", "needs look", "calls", "tokens in", "cache read", "cache written", "tokens out", "cost"],
       ...runs.map((r) => row(r.title, [r])),
       row("total", runs),
     ]),
