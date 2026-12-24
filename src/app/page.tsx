@@ -2,15 +2,17 @@
 
 import { useState, type FormEvent } from "react";
 import type { Fault } from "@/core/faults";
+import { DEFAULT_MODEL, MODEL_IDS, MODELS, type ModelId } from "@/core/models";
 import { SAMPLES } from "@/core/samples";
 import { formatAmount, formatQuantity, scaleIngredient } from "@/core/scale";
-import type { AttemptLog, CheckedIngredient, NeedsLook, ParseResult, Servings, Target } from "@/core/schema";
+import type { CheckedIngredient, NeedsLook, ParseResult, Servings, Target } from "@/core/schema";
 import styles from "./page.module.css";
 
 const usd = (n: number) => `$${n.toFixed(4)}`;
 
 export default function Home() {
   const [recipe, setRecipe] = useState("");
+  const [model, setModel] = useState<ModelId>(DEFAULT_MODEL);
   const [fault, setFault] = useState<Fault | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export default function Home() {
       const response = await fetch("/api/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipe, fault: fault || null }),
+        body: JSON.stringify({ recipe, model, fault: fault || null }),
       });
       const body = await response.json().catch(() => null);
       if (response.ok && body) setResult(body);
@@ -57,6 +59,16 @@ export default function Home() {
           <button className={`${styles.button} ${styles.primary}`} disabled={busy || !recipe.trim()}>
             {busy ? "Reading and checking…" : "Read recipe"}
           </button>
+          <label className={`${styles.small} ${styles.muted}`} htmlFor="model">
+            AI model
+          </label>
+          <select id="model" value={model} onChange={(e) => setModel(e.target.value as ModelId)}>
+            {MODEL_IDS.map((id) => (
+              <option key={id} value={id}>
+                {MODELS[id].name}
+              </option>
+            ))}
+          </select>
           <span className={styles.spacer} />
           <label className={`${styles.small} ${styles.muted}`} htmlFor="fault">
             Test the checker
@@ -81,7 +93,7 @@ export default function Home() {
 }
 
 function Result({ result }: { result: ParseResult }) {
-  const { servings, ingredients, needsLook, notIngredients, attempts, totalUsd } = result;
+  const { servings, ingredients, needsLook, notIngredients } = result;
   // A range has two honest answers, so neither is chosen in advance.
   const known = servings.yield?.amount ?? (servings.max === null ? servings.value : null);
   const [base, setBase] = useState(known === null ? "" : String(known));
@@ -139,7 +151,7 @@ function Result({ result }: { result: ParseResult }) {
         </section>
       )}
 
-      <Log attempts={attempts} totalUsd={totalUsd} />
+      <Log result={result} />
     </>
   );
 }
@@ -285,11 +297,11 @@ function NeedsLookCard({ item }: { item: NeedsLook }) {
   );
 }
 
-function Log({ attempts, totalUsd }: { attempts: AttemptLog[]; totalUsd: number }) {
+function Log({ result: { model, attempts, totalUsd } }: { result: ParseResult }) {
   return (
     <details className={`${styles.card} ${styles.log}`} open={attempts.length > 1}>
       <summary>
-        {attempts.length} {attempts.length === 1 ? "AI call" : "AI calls"}, {usd(totalUsd)}
+        {MODELS[model].name}, {attempts.length} {attempts.length === 1 ? "AI call" : "AI calls"}, {usd(totalUsd)}
       </summary>
       <div className={styles.scroll}>
         <table className={styles.table}>

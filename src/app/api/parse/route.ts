@@ -1,6 +1,7 @@
 import { dailyBudgetUsd, spentTodayUsd } from "@/core/budget";
-import { isApiError, isCredentialError } from "@/core/claude";
+import { claude, isApiError, isCredentialError } from "@/core/claude";
 import { FAULTS } from "@/core/faults";
+import { DEFAULT_MODEL, MODEL_IDS } from "@/core/models";
 import { parseRecipe } from "@/core/pipeline";
 import { z } from "zod";
 
@@ -11,6 +12,8 @@ const Body = z.object({
     .string()
     .max(MAX_CHARS, `The recipe is longer than ${MAX_CHARS} characters.`)
     .refine((text) => text.trim().length > 0, "Paste a recipe first."),
+  // Only listed models, so a request cannot pick an expensive one.
+  model: z.enum(MODEL_IDS, "Choose one of the listed models.").default(DEFAULT_MODEL),
   fault: z.enum(FAULTS).nullish(),
 });
 
@@ -26,7 +29,7 @@ export async function POST(request: Request) {
 
   const fault = process.env.NODE_ENV === "production" ? null : body.data.fault;
   try {
-    return Response.json(await parseRecipe(body.data.recipe, { fault }));
+    return Response.json(await parseRecipe(body.data.recipe, { model: claude(body.data.model), fault }));
   } catch (e) {
     if (isCredentialError(e)) {
       return fail(500, "No working Anthropic credentials. Copy .env.example to .env, set ANTHROPIC_API_KEY and restart the server.");
