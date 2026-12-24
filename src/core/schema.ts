@@ -62,6 +62,7 @@ export type RuleId =
   | "UNIT_UNKNOWN"
   | "UNIT_NOT_IN_TEXT"
   | "UNIT_WITHOUT_AMOUNT"
+  | "AMOUNT_UNIT_MISMATCH"
   | "NAME_INVALID"
   | "ALTERNATIVE_INVALID"
   | "SERVINGS_SOURCE"
@@ -69,6 +70,8 @@ export type RuleId =
   | "NOT_RETURNED"
   | "NO_USABLE_OUTPUT"
   | "NAME_NOT_IN_TEXT"
+  | "AMOUNT_UNIT_UNSURE"
+  | "UNIT_UNCLEAR"
   | "WILL_NOT_SCALE";
 
 export type RuleFailure = {

@@ -1,6 +1,6 @@
 import { formatQuantity } from "@/core/scale";
 import type { NeedsLook, Servings } from "@/core/schema";
-import { plainFailures, type Row } from "../view";
+import { plainFailures, unitLabel, type Row } from "../view";
 import styles from "./NeedsLookList.module.css";
 import { onJump, Quote, RowLetter, type Links } from "./ui";
 import ui from "./ui.module.css";
@@ -51,11 +51,11 @@ export function NeedsLookList({ needsLook, rows, sourceText, links }: Props) {
               title="The AI’s last answer"
               fields={[
                 ["Amount", formatQuantity(row.last.amount, row.last.amount_max, null) || "none"],
-                ["Unit", row.last.unit ?? "none"],
+                ["Unit", unitLabel(row.last.unit) ?? "none"],
                 ["Name", row.last.name],
                 ...(row.last.alternative ? [
                       ["Alternative", row.last.alternative.text] as const,
-                      ["Alternative amount", formatQuantity(row.last.alternative.amount, null, row.last.alternative.unit) || "none"] as const,
+                      ["Alternative amount", formatQuantity(row.last.alternative.amount, null, unitLabel(row.last.alternative.unit)) || "none"] as const,
                     ] : []),
                 ...(row.last.note ? [["Note", row.last.note] as const] : []),
               ]}

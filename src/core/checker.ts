@@ -1,7 +1,9 @@
+import { matches } from "./locate";
 import { norm } from "./normalize";
-import { COUNT_WORDS, digitTokens, formatTokens, includesNumber, numericTokens, startsWithQuantity } from "./numbers";
+import { digitTokens, formatTokens, includesNumber, measures, numericTokens, startsWithQuantity, type Measure } from "./numbers";
 import type { Ingredient, RuleFailure, RuleId, Servings } from "./schema";
-import { canonUnit, isMeasureWord, unitAppearsIn, UNIT_NAMES } from "./units";
+import { statedServings } from "./servings";
+import { canonUnit, isMeasureWord, loneSpoons, spellSpoons, unitAppearsIn, UNIT_NAMES } from "./units";
 
 // Pure functions, no AI. Error messages are sent to the model word for word, so
 // each one says what is wrong and what would be right.
@@ -85,18 +87,36 @@ function checkSource(field: string, quote: string, recipe: string): RuleFailure[
   ];
 }
 
-type Quantity = { amount: number | null; amount_max: number | null; unit: string | null };
+type Quantity = { amount: number | null; amount_max: number | null; unit: string | null; alternativeAmount?: number | null };
+
+/**
+ * The quote in the recipe's own characters. Quotes are compared without case,
+ * so a quote of "1 T salt" as "1 t salt" would turn a tablespoon into a teaspoon.
+ */
+function asWritten(quote: string, recipe: string): string {
+  if (loneSpoons(quote).length === 0) return quote;
+  const found = matches(quote, recipe).map((span) => recipe.slice(...span));
+  const same = (text: string) => loneSpoons(text).join() === loneSpoons(quote).join();
+  return found.length === 0 || found.some(same) ? quote : found[0];
+}
+
+const SPOON_LETTER: Record<string, [other: string, hint: string]> = {
+  tsp: ["tbsp", 'A capital "T" means "tbsp".'],
+  tbsp: ["tsp", 'A lowercase "t" means "tsp".'],
+};
 
 /** `main` is given for an alternative, whose quantity may lean on the main one. */
-function checkQuantity(q: Quantity, amountText: string, main?: Ingredient): RuleFailure[] {
+function checkQuantity(q: Quantity, rawText: string, main?: Ingredient): RuleFailure[] {
   const failures: RuleFailure[] = [];
+  const amountText = spellSpoons(rawText);
+  const mainText = main ? spellSpoons(main.source_text) : "";
   const tokens = numericTokens(amountText);
   const p = main ? "alternative." : "";
-  const quote = show(amountText);
+  const quote = show(rawText);
 
   /** What to do when the text holds no number at all. */
   const noNumber = (value: number) =>
-    main && value !== main.amount && includesNumber(numericTokens(main.source_text), value)
+    main && value !== main.amount && includesNumber(numericTokens(mainText), value)
       ? `If ${value} belongs to the alternative, alternative.text must include it. Otherwise ${p}amount and ${p}unit must both be null.`
       : `There is no number there, so ${p}amount and ${p}unit must both be null.`;
 
@@ -123,7 +143,7 @@ function checkQuantity(q: Quantity, amountText: string, main?: Ingredient): Rule
 
   if (q.unit !== null) {
     const unit = canonUnit(q.unit);
-    const unitText = main ? `${main.source_text} ${amountText}` : amountText;
+    const unitText = main ? `${mainText} ${amountText}` : amountText;
     if (unit === null) {
       failures.push(
         error(
@@ -133,8 +153,11 @@ function checkQuantity(q: Quantity, amountText: string, main?: Ingredient): Rule
         ),
       );
     } else if (!unitAppearsIn(unit, unitText)) {
-      const shown = main && norm(main.source_text).includes(norm(amountText)) ? main.source_text : unitText;
-      failures.push(error("UNIT_NOT_IN_TEXT", `${p}unit ${show(q.unit)} is not in ${show(shown)}. Do not convert or assume units.`));
+      const rawUnitText = main ? `${main.source_text} ${rawText}` : rawText;
+      const shown = main && norm(main.source_text).includes(norm(rawText)) ? main.source_text : rawUnitText;
+      const [other, hint] = SPOON_LETTER[unit] ?? [];
+      const spoon = other && loneSpoons(rawUnitText).includes(other) ? ` ${hint}` : "";
+      failures.push(error("UNIT_NOT_IN_TEXT", `${p}unit ${show(q.unit)} is not in ${show(shown)}. Do not convert or assume units.${spoon}`));
     }
     if (q.amount === null) {
       // Each case names an answer that passes, or the model swaps one mistake
@@ -147,7 +170,119 @@ function checkQuantity(q: Quantity, amountText: string, main?: Ingredient): Rule
       failures.push(error("UNIT_WITHOUT_AMOUNT", `${p}unit is ${show(q.unit)} but ${p}amount is null. ${advice}`));
     }
   }
-  return failures;
+  // The other rules come first: a number or unit that is not there cannot be paired.
+  return failures.length > 0 ? failures : checkPairing(q, amountText, quote, main);
+}
+
+/**
+ * Do the amount and the unit belong together? "1 (15 oz) can" holds 1, 15, oz
+ * and can, but it is not 15 cans. Every message names an answer that passes.
+ */
+function checkPairing(q: Quantity, text: string, quote: string, main?: Ingredient): RuleFailure[] {
+  if (q.amount === null) return [];
+  const p = main ? "alternative." : "";
+  const unit = q.unit === null ? null : canonUnit(q.unit);
+  const { numbers, loose } = measures(text);
+  const mismatch = (message: string) => [error("AMOUNT_UNIT_MISMATCH", message)];
+  const mine = numbers.filter((m) => includesNumber([m.value], q.amount!));
+  /** The unit of a number, in a spelling that the unit rule accepts. */
+  const unitOf = (m?: Measure) => m?.units.find((u) => unitAppearsIn(u, text)) ?? null;
+  // The 2 in "1 2-inch piece" counts nothing while there is another number that can.
+  const counts = numbers.filter((m) => m.free && !m.size);
+  const canCount = (m: Measure) => m.free && (!m.size || counts.length === 0);
+
+  /** A warning when another number could be the amount just as well. */
+  const unsure = (as: string): RuleFailure[] => {
+    if (main) return [];
+    const inBrackets = mine.every((m) => m.bracketed);
+    const taken = [q.amount, q.amount_max, q.alternativeAmount ?? null].filter((n) => n !== null);
+    // In "1 14-16 oz package" the 14 is part of a size.
+    const isSizeRange = (m: Measure) => m.upTo !== null && counts.some((o) => o.start < m.start);
+    const rivals = counts.filter((m) => !isSizeRange(m) && !taken.some((n) => includesNumber([m.value], n)) && (inBrackets || !m.bracketed));
+    if (rivals.length === 0) return [];
+    return [warning("AMOUNT_UNIT_UNSURE", `${formatTokens([...new Set(rivals.map((m) => m.value))])} could also be ${as} in ${quote}.`)];
+  };
+
+  const isRange = q.amount_max !== null && mine.some((m) => m.upTo !== null && includesNumber([m.upTo], q.amount_max!));
+  const noRange = () => [warning("AMOUNT_UNIT_UNSURE", `${q.amount_max} may not be the upper end of a range in ${quote}.`)];
+
+  if (unit === null) {
+    if (counts.length > 0 && mine.every((m) => m.size)) {
+      return mismatch(`${p}amount ${q.amount} is a length in ${quote}. Set ${p}amount to ${formatTokens([counts[0].value])}.`);
+    }
+    if (q.amount_max !== null && !isRange) {
+      const upper = unitOf(numbers.find((m) => !m.free && includesNumber([m.value], q.amount_max!)));
+      return upper === null ? noRange() : mismatch(`amount_max ${q.amount_max} goes with ${show(upper)} in ${quote}. Set amount_max to null.`);
+    }
+    // "1 pound cake" is one cake. Only a second number shows that the first is a size.
+    const other = counts[0];
+    if (loose.length > 0 && mine.some((m) => m.free)) return unsure(`the number of ${show(loose[0])}`);
+    if (!other || mine.some((m) => m.free || !m.units.some(isMeasureWord))) return [];
+    const own = unitOf(mine[0]);
+    const otherUnit = loose.length > 0 ? ` and ${p}unit to ${show(loose[0])}` : "";
+    return mismatch(
+      `${p}amount ${q.amount} goes with ${show(own)} in ${quote}, so ${p}unit cannot be null. ` +
+        `Set ${p}unit to ${show(own)}, or set ${p}amount to ${formatTokens([other.value])}${otherUnit}.`,
+    );
+  }
+
+  if (!unitAppearsIn(unit, text)) {
+    // "1 tbsp chili powder (2 if you like it hot)": the unit can only be the main one.
+    const mainUnit = main?.unit ? canonUnit(main.unit) : null;
+    const sure = mainUnit !== null && unitAppearsIn(mainUnit, spellSpoons(main!.source_text));
+    const own = unitOf(mine.find((m) => !m.free));
+    // "4 cups (or one 32-oz carton)": the second quantity has its own unit.
+    const measured = numbers.find((m) => !m.free);
+    if (own === null && measured) {
+      const theirs = unitOf(measured);
+      return mismatch(
+        `${p}unit ${show(q.unit)} does not go with ${p}amount ${q.amount} in ${quote}. ` +
+          `Set ${p}unit to null, or set ${p}amount to ${formatTokens([measured.value])} and ${p}unit to ${show(theirs)}.`,
+      );
+    }
+    if (own === null ? !sure || mainUnit === unit : mine.some((m) => m.free)) return [];
+    return mismatch(`${p}unit ${show(q.unit)} does not go with ${p}amount ${q.amount} in ${quote}. Set ${p}unit to ${show(own ?? mainUnit)}.`);
+  }
+
+  const isLoose = loose.includes(unit);
+  const bound = mine.some(
+    (m) =>
+      m.units.includes(unit) ||
+      m.lent.includes(unit) ||
+      // "1 lb bag peas" is one bag, but "2 1-lb bags" are two.
+      (m.container?.unit === unit && !m.container.plural && m.value === 1 && !counts.some((o) => o.start < m.start)),
+  );
+  // "2 quart jars" are two jars, and "15 oz cans" are not 15 cans. Both look the same.
+  const sized = mine.find((m) => m.container?.unit === unit && m.container.plural && !counts.some((o) => o.start < m.start));
+  const counted = isLoose && mine.some(canCount);
+  if (!bound && !counted && !sized) {
+    const partners = numbers.filter((m) => m.units.includes(unit) || (isLoose && canCount(m)));
+    const own = unitOf(mine.find((m) => !m.free));
+    const amounts = formatTokens([...new Set(partners.map((m) => m.value))]).replaceAll(", ", " or ");
+    const free = mine.some((m) => m.free);
+    const goesWith = own ? `${p}amount ${q.amount} goes with ${show(own)} in ${quote}, not with ${show(q.unit)}.` : `${p}unit ${show(q.unit)} does not go with ${p}amount ${q.amount} in ${quote}.`;
+    const options = [
+      ...(own ? [`set ${p}unit to ${show(own)}`] : []),
+      ...(partners.length > 0 ? [`set ${p}amount to ${amounts}, which goes with ${show(q.unit)}`] : []),
+      ...(free ? [`set ${p}unit to ${loose.length > 0 && !isLoose ? show(loose[0]) : "null"}`] : []),
+    ];
+    const advice = options.join(", or ");
+    const alsoMax = q.amount_max !== null && !isRange ? " Set amount_max to null too." : "";
+    return mismatch(`${goesWith} ${advice.charAt(0).toUpperCase()}${advice.slice(1)}.${alsoMax}`);
+  }
+
+  if (q.amount_max !== null) {
+    const uppers = numbers.filter((m) => includesNumber([m.value], q.amount_max!));
+    const fits = uppers.some((m) => m.free || m.units.includes(unit));
+    const own = unitOf(uppers[0]);
+    if (!fits) return mismatch(`${p}amount_max ${q.amount_max} goes with ${show(own)} in ${quote}, not with ${show(q.unit)}. Set ${p}amount_max to null.`);
+    if (!isRange) return noRange();
+  }
+
+  if (sized && !bound && !main) return [warning("AMOUNT_UNIT_UNSURE", `${q.amount} could also be a size in ${show(unitOf(sized))} in ${quote}.`)];
+  // "1 1/4-ounce package" is one package of 1/4 oz, or 1 1/4 oz.
+  const packed = mine.find((m) => m.container && counts.some((o) => o.start === m.start));
+  return bound && !packed ? [] : unsure(`the number of ${show(q.unit)}`);
 }
 
 function checkName(name: string, sourceText: string): RuleFailure[] {
@@ -166,10 +301,11 @@ function checkName(name: string, sourceText: string): RuleFailure[] {
 }
 
 export function checkIngredient(ing: Ingredient, recipe: string): RuleFailure[] {
+  const main = { ...ing, source_text: asWritten(ing.source_text, recipe) };
   const failures = [
     ...checkSource("source_text", ing.source_text, recipe),
     ...checkName(ing.name, ing.source_text),
-    ...checkQuantity(ing, ing.source_text),
+    ...checkQuantity({ ...ing, alternativeAmount: ing.alternative?.amount }, main.source_text),
   ];
 
   const alt = ing.alternative;
@@ -178,7 +314,7 @@ export function checkIngredient(ing: Ingredient, recipe: string): RuleFailure[] 
       ...checkSource("alternative.text", alt.text, recipe),
       // "1 tbsp chili powder (2 if you like it hot)": the unit of the second
       // quantity is stated only once, so it is looked up in the whole quote.
-      ...checkQuantity({ ...alt, amount_max: null }, alt.text, ing),
+      ...checkQuantity({ ...alt, amount_max: null }, asWritten(alt.text, recipe), main),
     ];
     if (norm(alt.text) === norm(ing.source_text)) {
       altFailures.push(error("ALTERNATIVE_INVALID", "alternative.text must be only the alternative, not the whole source_text."));
@@ -190,6 +326,11 @@ export function checkIngredient(ing: Ingredient, recipe: string): RuleFailure[] 
   const source = norm(ing.source_text);
   if (!nameWords.some((w) => source.includes(w.replace(/s$/, "")))) {
     failures.push(warning("NAME_NOT_IN_TEXT", `"${ing.name}" does not appear in the quoted text.`));
+  }
+  // Without any lowercase letter, a "T" may have been a "t".
+  const usesT = [ing.unit, alt?.unit].some((unit) => unit && canonUnit(unit) === "tbsp") && loneSpoons(main.source_text).includes("tbsp");
+  if (usesT && !/\p{Ll}/u.test(recipe)) {
+    failures.push(warning("UNIT_UNCLEAR", 'The recipe is in capitals, so "T" could be a teaspoon.'));
   }
   if (ing.amount === null) {
     failures.push(warning("WILL_NOT_SCALE", "No amount in the recipe, so this will not scale."));
@@ -220,20 +361,13 @@ export function checkDuplicates(pending: Ingredient[], accepted: Ingredient[] = 
   return failures;
 }
 
-// "Serve within 30 minutes" and "serve in 5 to 10 minutes" are not servings.
-const NOT_TIME = "(?![\\w-]*(?:\\s*(?:to|or)\\s+\\w+)?[\\s-]*(?:min(?:ute)?s?|h(?:ou)?rs?|days?|weeks?|seconds?|degrees?)\\b)";
-const NUMBER = `(?:(?<!\\d)\\d+|\\b(?:${COUNT_WORDS.join("|")})\\b)${NOT_TIME}`;
-const SERVINGS_RE = new RegExp(
-  `\\b(?:serves?|servings?|makes|yields?|feeds)\\b[^.\\n]*?${NUMBER}[^.\\n]*|\\d+\\s*(?:servings|portions)\\b`,
-  "i",
-);
-
 export function checkServings(s: Servings, recipe: string): RuleFailure[] {
   const bad = (message: string) => error("SERVINGS_SOURCE", message);
 
   if (s.value === null && s.yield === null) {
-    const hit = SERVINGS_RE.exec(recipe);
-    return hit ? [bad(`servings are null but the recipe says ${show(hit[0].trim())}.`)] : [];
+    // "Makes a loaf" need not be reported.
+    const [hit] = statedServings(recipe).filter((said) => !said.implied);
+    return hit ? [bad(`servings are null but the recipe says ${show(hit.text)}.`)] : [];
   }
   const found = s.source_text === null ? "missing" : findQuote(s.source_text, recipe);
   if (found === "cut") {
@@ -243,24 +377,49 @@ export function checkServings(s: Servings, recipe: string): RuleFailure[] {
     return [bad(`servings must quote the recipe exactly in source_text, got ${show(s.source_text)}. If the recipe does not say, return null for every field. Do not estimate.`)];
   }
 
-  const failures: RuleFailure[] = [];
-  const tokens = numericTokens(s.source_text);
-  // "Makes two dozen cookies" is 24 cookies or 2 "dozen cookies".
-  const countsDozens = /\bdoz(?:ens?)?\b/i.test(s.yield?.unit ?? "");
-  const yields = countsDozens ? tokens.map((t) => t / 12) : tokens;
-  for (const [field, n] of [["value", s.value], ["max", s.max], ["yield.amount", s.yield?.amount ?? null]] as const) {
-    if (n === null) continue;
-    if (!isPositive(n)) failures.push(bad(`servings ${field} must be above 0, got ${n}.`));
-    else if (!includesNumber(field === "yield.amount" ? yields : tokens, n)) {
-      const numbers =
-        field === "yield.amount" && countsDozens && tokens.length > 0
-          ? ` The unit already says dozen, so the amount must be: ${formatTokens(yields)}.`
-          : tokens.length > 0 ? ` The numbers there are: ${formatTokens(tokens)}.` : "";
-      failures.push(bad(`servings ${field} ${n} is not in ${show(s.source_text)}.${numbers}`));
-    }
+  // "4 eggs" has a number, but it does not say how many the recipe serves.
+  const stated = statedServings(s.source_text);
+  if (stated.length === 0) {
+    const [hit] = statedServings(recipe);
+    return [
+      bad(
+        `servings source_text ${show(s.source_text)} does not say how many the recipe serves or makes. ` +
+          (hit ? `The recipe says ${show(hit.text)}. Quote those words.` : `Unless the recipe has words such as "Serves 4" or "Makes 12", return null for every field. Do not estimate.`),
+      ),
+    ];
   }
   if (s.max !== null && (s.value === null || s.max <= s.value)) {
-    failures.push(bad(`servings max ${s.max} must be above value, or null when there is no range.`));
+    return [bad(`servings max ${s.max} must be above value, or null when there is no range.`)];
+  }
+
+  const failures: RuleFailure[] = [];
+  const people = stated.filter((said) => said.people);
+  const made = stated.flatMap((said) => (said.max === null ? [said.value] : [said.value, said.max]));
+  // "Makes two dozen cookies" is 24 cookies or 2 "dozen cookies".
+  const countsDozens = /\bdoz(?:ens?)?\b/i.test(s.yield?.unit ?? "");
+  const allowed = {
+    value: people.map((said) => said.value),
+    max: people.flatMap((said) => (said.max !== null && (s.value === null || includesNumber([said.value], s.value)) ? [said.max] : [])),
+    "yield.amount": countsDozens ? made.map((n) => n / 12) : made,
+  };
+  for (const [field, n] of [["value", s.value], ["max", s.max], ["yield.amount", s.yield?.amount ?? null]] as const) {
+    if (n === null) continue;
+    const numbers = [...new Set(allowed[field])];
+    if (!isPositive(n)) failures.push(bad(`servings ${field} must be above 0, got ${n}.`));
+    else if (!includesNumber(numbers, n)) {
+      const elsewhere = statedServings(recipe).find((said) => said.people);
+      const right =
+        numbers.length === 0
+          ? field === "value" && elsewhere
+            ? `For the number of people, quote ${show(elsewhere.text)} instead, and return null for yield.`
+            : field === "value" && s.yield === null
+              ? `That is not a number of people. Set value to null and yield.amount to ${formatTokens(made.slice(0, 1))}.`
+              : `Set ${field} to null.`
+          : field === "yield.amount" && countsDozens
+            ? `The unit already says dozen, so the amount must be: ${formatTokens(numbers)}.`
+            : `It must be: ${formatTokens(numbers)}.`;
+      failures.push(bad(`servings ${field} ${n} is not what ${show(s.source_text)} says. ${right}`));
+    }
   }
   return failures;
 }

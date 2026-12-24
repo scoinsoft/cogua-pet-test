@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTokens, numericTokens, startsWithQuantity } from "../src/core/numbers";
+import { formatTokens, measures, numericTokens, startsWithQuantity } from "../src/core/numbers";
 
 const reads = (text: string) => formatTokens(numericTokens(text));
 
@@ -70,4 +70,25 @@ describe("numericTokens", () => {
 it("knows a stated quantity from an implied one", () => {
   for (const text of ["half a lemon", "a dozen eggs", "a couple of eggs", "2 eggs"]) expect(startsWithQuantity(text)).toBe(true);
   for (const text of ["a pinch of salt", "half-and-half", "juice of 1 lemon", ""]) expect(startsWithQuantity(text)).toBe(false);
+});
+
+describe("measures", () => {
+  const bound = (text: string) => {
+    const { numbers, loose } = measures(text);
+    return [numbers.map((m) => [m.value, ...m.units].join(" ")).join(", "), loose.join(", ")];
+  };
+  it.each([
+    ["1 (15 oz) can beans", "1, 15 oz", "can"],
+    ["half a box of spaghetti (8oz)", "0.5 box, 8 oz", ""],
+    ["three quarters of a cup sugar", "0.75 cup", ""],
+    ["a cup and a half of flour", "1.5 cup", ""],
+    ["2 large cans", "2", "can"],
+    ["pinch of salt", "1 pinch", ""],
+    ["one half-pint jar cream", "1, 0.5 pint, 0.5 pint", "jar"],
+    ["8 fl. oz cream", "8 fl oz oz", ""],
+    ["1 15 can", "1, 15", "can"],
+  ])("binds %j", (text, numbers, loose) => expect(bound(text)).toEqual([numbers, loose]));
+  it("lends the unit of a range and keeps the first number free", () => {
+    expect(measures("2 to 3 cups").numbers[0]).toMatchObject({ value: 2, free: true, lent: ["cup"], upTo: 3 });
+  });
 });

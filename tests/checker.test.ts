@@ -340,3 +340,203 @@ describe("servings", () => {
     expect(rules({ value: 8, max: 6, source_text: "Serves 6-8" }, CHILI)).toEqual(["SERVINGS_SOURCE"]);
   });
 });
+
+/** Every rule that speaks about one quote, warnings included. */
+const check = (source_text: string, amount: number | null, unit: string | null, amount_max: number | null = null, recipe = source_text) =>
+  checkIngredient(ingredient({ name: "food", source_text, amount, unit, amount_max }), recipe).filter((f) => f.rule !== "NAME_NOT_IN_TEXT");
+
+describe("the amount and the unit belong together", () => {
+  it.each([
+    ["1 (15 oz) can kidney beans", 1, "can"],
+    ["1 (15 oz) can kidney beans", 15, "oz"],
+    ["half a box of spaghetti (8oz)", 0.5, "box"],
+    ["half a box of spaghetti (8oz)", 8, "oz"],
+    ["1-15 oz. can beans", 1, "can"],
+    ["2-15 oz. cans beans", 2, "can"],
+    ["2 x 400g tins tomatoes", 2, "can"],
+    ["2-6 oz salmon fillets", 2, null],
+    ["1 pound cake, cubed", 1, null],
+    ["1 liter bottle soda", 1, "bottle"],
+    ["1 lb. bag peas", 1, "bag"],
+    ["1 lb. bag peas", 1, "lb"],
+    ["1 2-inch piece ginger", 1, "piece"],
+    ["2 large bunches kale (about 20 leaves)", 2, "bunch"],
+    ["8 fl oz cream", 8, "fl oz"],
+    ["2 - 3 cups flour", 2, "cup", 3],
+    ["2 – 3 tbsp oil", 2, "tbsp", 3],
+    ["between 2 and 3 cups stock", 2, "cup", 3],
+    ["2 cups to 3", 2, "cup", 3],
+    ["2 (or 3) cups flour", 2, "cup", 3],
+    ["2 to 3 large cans", 2, "can", 3],
+    ["3- to 4-pound chicken", 3, "lb", 4],
+    ["4 (6- to 8-ounce) salmon fillets", 6, "oz", 8],
+    ["2-to-3-pound roast", 2, "lb", 3],
+    ["4- or 5-pound chicken", 4, "lb", 5],
+    ["14-16 oz package tofu", 14, "oz", 16],
+    ["14-16 oz package tofu", 14, "oz"],
+    ["2 quart-size jars pickles", 2, "jar"],
+    ["1-lb piece of salmon", 1, "piece"],
+    ["1-pound bunch asparagus", 1, "bunch"],
+    ["1 #10 can tomatoes", 1, "can"],
+    ["1 No. 2 can peaches", 1, "can"],
+    ["4 1/2-inch-thick slices bread", 4, "slice"],
+    ["1 1/2-inch piece ginger", 1, "piece"],
+    ["2 1-pound boxes spaghetti", 2, "box"],
+    ["2~3 cups water", 2, "cup", 3],
+    ["2, 3 cloves garlic", 2, "clove", 3],
+    ["2 tsp. to 3 tsp. salt", 2, "tsp", 3],
+    ["1 14-16 oz package tofu", 1, "package"],
+    ["1 1/4-ounce package dry yeast", 1, "package"],
+    ["4 1/4-lb beef patties", 4, null],
+    ["1 1/2-pound flank steak", 1.5, "lb"],
+    ["3 pkgs cream cheese", 3, "package"],
+  ] as [string, number, string | null, number?][])("accepts %j as %j %j", (text, amount, unit, max) => {
+    expect(check(text, amount, unit, max)).toEqual([]);
+  });
+  it.each([
+    ["1 (15 oz) can kidney beans", 15, "can"],
+    ["1 (15 oz) can kidney beans", 1, "oz"],
+    ["1 (15 oz) can kidney beans", 15, null],
+    ["half a box of spaghetti (8oz)", 8, "box"],
+    ["half a box of spaghetti (8oz)", 0.5, "oz"],
+    ["1 28-oz can tomatoes", 28, "can"],
+    ["2 cans (14.5 oz each) tomatoes", 14.5, "can"],
+    ["1-15 oz. can beans", 1, "oz"],
+    ["1 2-inch piece ginger", 2, "piece"],
+    ["1 tsp cloves", 1, "clove"],
+    ["2 cups to 3 oz", 2, "cup", 3],
+    ["2 1-pound boxes spaghetti", 1, "box"],
+    ["2 15-oz cans beans", 15, "can"],
+    ["1 9-inch pie crust", 9, null],
+    ["4 (6 oz) salmon fillets", 4, null, 6],
+    ["4 1/2-inch-thick slices bread", 4.5, "slice"],
+  ] as [string, number, string | null, number?][])("rejects %j as %j %j", (text, amount, unit, max) => {
+    expect(check(text, amount, unit, max).map((f) => f.rule)).toEqual(["AMOUNT_UNIT_MISMATCH"]);
+  });
+  it("offers both answers that pass", () => {
+    expect(check("1 (15 oz) can kidney beans", 15, "can")[0].message).toBe(
+      'amount 15 goes with "oz" in "1 (15 oz) can kidney beans", not with "can". Set unit to "oz", or set amount to 1, which goes with "can".',
+    );
+  });
+  it("accepts, with a warning, when it cannot tell", () => {
+    for (const amount of [1, 15]) expect(check("1 15 can beans", amount, "can")).toMatchObject([{ rule: "AMOUNT_UNIT_UNSURE", severity: "warning" }]);
+  });
+  it("warns when the number may be a size, or not the end of a range", () => {
+    const warned = [["2 quart jars pickles", 2, "jar"], ["1 pound chicken breasts (about 2 large)", 1, "lb", 2], ["1 15 can beans", 15, null],
+      ["1 1/4-ounce package dry yeast", 1.25, "oz"], ["1 pound shrimp (21-25 count)", 1, "lb", 25]] as const;
+    for (const [text, amount, unit, max] of warned) expect(check(text, amount, unit, max)).toMatchObject([{ rule: "AMOUNT_UNIT_UNSURE" }]);
+  });
+  it("names everything that must change", () => {
+    expect(check("1 (15 oz) can beans", 1, "oz", 15)[0].message).toContain("Set amount_max to null too.");
+    expect(check("1 (15 oz) can beans", 15, null)[0].message).toContain('or set amount to 1 and unit to "can".');
+  });
+  it("does not lend the main unit to an alternative with its own", () => {
+    const source_text = "4 cups (or one 32-oz carton) stock";
+    const stock = (amount: number, unit: string | null) =>
+      errors({ name: "stock", amount: 4, unit: "cup", source_text, alternative: { text: "one 32-oz carton", amount, unit } }, source_text);
+    expect([stock(1, "cup"), stock(32, "oz"), stock(1, null)]).toEqual([["ALTERNATIVE_INVALID"], [], []]);
+  });
+  it("lets an alternative borrow only the unit of the main amount", () => {
+    const beans = { name: "beans", amount: 1, unit: "can", source_text: "1 (15 oz) can beans (2 if hungry)" };
+    const alternative = (unit: string) => ({ text: "2 if hungry", amount: 2, unit });
+    expect(errors({ ...beans, alternative: alternative("can") }, beans.source_text)).toEqual([]);
+    expect(errors({ ...beans, alternative: alternative("oz") }, beans.source_text)).toEqual(["ALTERNATIVE_INVALID"]);
+  });
+});
+
+describe("t is a teaspoon and T is a tablespoon", () => {
+  it.each([
+    ["1 t salt", "tsp"], ["1 T salt", "tbsp"], ["1T salt", "tbsp"], ["1 T. salt", "T"], ["1½ T oil", "tbsp"], ["1 heaping T sugar", "tbsp"],
+    ["1 TBSP oil", "tbsp"], ["1 Tb oil", "tbsp"], ["1 T—plus more—oil", "tbsp"], ["1 Tsp salt", "tsp"],
+  ])("accepts %j as %j", (text, unit) => {
+    expect(check(text, text.includes("½") ? 1.5 : 1, unit).filter(isError)).toEqual([]);
+  });
+  it.each([["1 t salt", "tbsp"], ["1 T salt", "tsp"], ["1 T salt", "t"], ["1 lb T-bone, don't trim", "tbsp"], ["1 lb T-bone, don't trim", "tsp"]])(
+    "rejects %j as %j",
+    (text, unit) => expect(check(text, 1, unit).map((f) => f.rule)).toEqual(["UNIT_NOT_IN_TEXT"]),
+  );
+  it("tells two spoons in one quote apart", () => {
+    expect(check("1 T butter or 2 t oil", 1, "tbsp")).toEqual([]);
+    expect(check("1 T butter or 2 t oil", 1, "tsp").map((f) => f.rule)).toEqual(["AMOUNT_UNIT_MISMATCH"]);
+  });
+  it("goes by the recipe when the quote changes the case", () => {
+    const recipe = "Soup\n1 T salt\nWater";
+    expect(check("1 t salt", 1, "tbsp", null, recipe)).toEqual([]);
+    const [failure] = check("1 t salt", 1, "tsp", null, recipe);
+    expect(failure.message).toBe('unit "tsp" is not in "1 T salt". Do not convert or assume units. A capital "T" means "tbsp".');
+  });
+  it("warns when the whole recipe is in capitals", () => {
+    expect(check("2 T SUGAR", 2, "tbsp").map((f) => f.rule)).toEqual(["UNIT_UNCLEAR"]);
+    expect(check("2 T MSG", 2, "tbsp", null, "Add 2 T MSG")).toEqual([]);
+  });
+});
+
+describe("servings need words that say so", () => {
+  const rules = (s: Parameters<typeof servings>[0], recipe: string) => checkServings(servings(s), recipe).map((f) => f.rule);
+  it("does not take an ingredient count for servings", () => {
+    const [failure] = checkServings(servings({ value: 4, source_text: "4 eggs" }), "4 eggs, 1 cup milk");
+    expect(failure.message).toContain("return null for every field");
+    expect(rules({}, "4 eggs, 1 cup milk")).toEqual([]);
+  });
+  it("points at the words that do say so", () => {
+    expect(checkServings(servings({ value: 6, max: 8, source_text: "6-8" }), CHILI)[0].message).toContain('The recipe says "serves 6-8".');
+  });
+  it.each([
+    "To serve 4", "Enough to serve 4 people", "Serves (4)", "Serves a family of 4", "Makes enough for 4", "4 servings", "Servings: 4", "Yield: 4 servings",
+    "4 main-course servings", "Makes 2 loaves (4 servings)", "Makes 24 cookies, serves 4", "Makes approx. 4", "Serves 4 with 2 eggs each",
+    "Servings\n4", "Yield:\n4 servings", "4\nservings", "Total time: 30 minutes. 4 servings.", "Servings Per Recipe: 4", "Serving(s): 4", "Serve: 4",
+    "Serves 4 - 30 minutes", "4 dinner servings", "4 (1-cup) servings", "4 half-cup servings", "4+ servings", "4 or more servings", "Yield: 4",
+    "Servings: 4 Calories: 320", "Calories: 320 Servings: 4", "Will serve 4 hungry people", "Will serve a family of 4", "This should feed 4 easily",
+    "Makes 4 1-cup servings", "4 1-cup servings", "Makes 4 dinner portions", "Yield: 4 servings (2 tacos each)", "4 portions", "Serving 4", "Makes 4 (3-oz) portions", "Yield: 4 | Serving Size: 1",
+  ])("reads 4 in %j", (text) => {
+    expect(rules({ value: 4, source_text: text }, text)).toEqual([]);
+    expect(rules({}, text)).toEqual(["SERVINGS_SOURCE"]);
+  });
+  it.each([
+    "Serve with 4 eggs", "To serve, 4 eggs", "Serve 4 eggs on toast", "Divide into 4 oz portions", "Serving size: 4 cups", "Lemon, for serving\n4 tbsp butter", "for 4 people",
+    "Calories per serving: 4", "1 serving = 4 calories", "Divide the dough into 4 large portions", "4 salmon portions", "4 (6 oz) portions halibut", "Form 4 large portions.", "Serve half, freeze half",
+  ])("finds no servings in %j", (text) => {
+    expect(rules({}, text)).toEqual([]);
+    expect(rules({ value: 4, source_text: text }, text)).toEqual(["SERVINGS_SOURCE"]);
+  });
+  it("takes only the number that is served or made", () => {
+    expect(rules({ value: 2, source_text: "Serves 4 with 2 eggs each" }, "Serves 4 with 2 eggs each")).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({ value: 4, max: 6, source_text: "Serves 4, with 6 eggs" }, "Serves 4, with 6 eggs")).toEqual(["SERVINGS_SOURCE"]);
+    const pies = (amount: number) => rules({ yield: { amount, unit: "pie" }, source_text: "Makes one 9-inch pie" }, "Makes one 9-inch pie");
+    expect([pies(1), pies(9)]).toEqual([[], ["SERVINGS_SOURCE"]]);
+  });
+  it("does not take items for people", () => {
+    const text = "Makes 24 cookies. Serves 12.";
+    expect(rules({ value: 24, source_text: "Makes 24 cookies" }, text)).toEqual(["SERVINGS_SOURCE"]);
+    expect(checkServings(servings({ value: 24, source_text: "Makes 24 cookies" }), text)[0].message).toContain('quote "serves 12" instead');
+    expect(rules({ value: 12, yield: { amount: 24, unit: "cookies" }, source_text: "Makes 24 cookies. Serves 12" }, text)).toEqual([]);
+  });
+  it("reads a single serving", () => {
+    expect(rules({}, "Makes one loaf")).toEqual(["SERVINGS_SOURCE"]);
+    expect(rules({}, "Makes a loaf")).toEqual([]);
+    expect(rules({ value: 1, source_text: "Makes a single serving" }, "Makes a single serving")).toEqual([]);
+    for (const text of ["Makes 1 serving", "Yield: 1 serving"]) {
+      expect(rules({ value: 1, source_text: text }, text)).toEqual([]);
+      expect(rules({}, text)).toEqual(["SERVINGS_SOURCE"]);
+    }
+  });
+  it("reads the pieces in a pan or a batch", () => {
+    for (const text of ["Makes one pan (16 brownies)", "Makes a 9x13 pan of 16 brownies", "Makes 1 batch, 16 brownies", "Makes a big batch, about 16 brownies", "This will make 16 brownies"]) {
+      expect(rules({ yield: { amount: 16, unit: "brownies" }, source_text: text }, text)).toEqual([]);
+      expect(rules({}, text)).toEqual(["SERVINGS_SOURCE"]);
+    }
+  });
+  it("does not take a number from the next label", () => {
+    for (const [text, value] of [["Servings: 4 Calories: 320", 320], ["Calories: 320 Servings: 4", 320], ["Yield: 4 servings (2 tacos each)", 2]] as const) {
+      expect(rules({ value, source_text: text }, text)).toEqual(["SERVINGS_SOURCE"]);
+    }
+  });
+  it("shows words that can be quoted", () => {
+    const [failure] = checkServings(servings(), "Makes approx. 12 cookies");
+    expect(failure.message).toContain('"makes approx. 12 cookies"');
+  });
+  it("reads ranges", () => {
+    for (const text of ["4—6 servings", "Serves between 4 and 6", "Serves 4 to 6", "Serves 4, maybe 6"]) expect(rules({ value: 4, max: 6, source_text: text }, text)).toEqual([]);
+    expect(rules({ value: 6, source_text: "Half a dozen servings" }, "Half a dozen servings")).toEqual([]);
+  });
+});

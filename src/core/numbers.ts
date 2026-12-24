@@ -1,13 +1,10 @@
 import { norm } from "./normalize";
-import { canonUnit, hasApproxUnit } from "./units";
+import { canonUnit, hasApproxUnit, isCount, isSizeOf } from "./units";
 
 const ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const TEENS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const DENOMINATORS: Record<string, number> = { half: 2, third: 3, quarter: 4, fourth: 4, eighth: 8 };
-
-/** Words that count whole things. "half" and "third" are left out. */
-export const COUNT_WORDS = [...ONES, ...TEENS, ...TENS, "dozen"];
 
 // "a few" is not one.
 const VAGUE = new Set(["few", "little", "bit", "lot", "some", "couple", "hundred", "thousand"]);
@@ -50,8 +47,41 @@ function readWord(word: string): { kind: Kind; value: number } {
   if (word === "a" || word === "an") return { kind: "a", value: 0 };
   if (word === "and" || word === "&") return { kind: "and", value: 0 };
   if (word === "to" || word === "or") return { kind: "to", value: 0 };
-  return { kind: canonUnit(word) === null ? "word" : "unit", value: 0 };
+  // The text is lowercase here, so a lone "t" could be either spoon. See spellSpoons.
+  return { kind: word === "t" || canonUnit(word) === null ? "word" : "unit", value: 0 };
 }
+
+/** One number of the text, and what the words around it say about it. */
+export type Measure = {
+  value: number;
+  /** Units that belong to this number. "8 fl oz" has two names for its unit. */
+  units: string[];
+  /** No unit belongs to it, like the 1 in "1 (15 oz) can". */
+  free: boolean;
+  /** The unit of the upper end, for the 2 in "2-3 cups". The number stays free, because in "2-15 oz cans" it is a count. */
+  lent: string[];
+  /** What the unit is the size of: "bag" in "1 lb bag". */
+  container: { unit: string; plural: boolean } | null;
+  /** The upper end, when this is the lower end of a range. */
+  upTo: number | null;
+  /** A length, as in "2-inch piece". */
+  size: boolean;
+  /** One, though the text does not say so: "a can", "pinch of salt". */
+  implied: boolean;
+  bracketed: boolean;
+  /** Positions in the normalised text. */
+  start: number;
+  end: number;
+};
+
+/** `loose` holds the units that belong to no number, like the can in "1 (15 oz) can". */
+export type Measures = { numbers: Measure[]; loose: string[] };
+
+const LENGTH_RE = /^[\s-]*(?:inch(?:es)?\b|cm\b|mm\b|")/;
+// What may stand between the two ends of a range: "2-3", "3- to 4-pound", "2 to about 3", "2, maybe 3".
+const RANGE_RE = /^\.?[\s,(]*?(?:[-~]|, ?|-?\s*(?:up to|to|or|maybe|perhaps|possibly)(?:[ -](?:about|even|maybe|perhaps|possibly|up to))*)[\s-]*$/;
+// "#10 can" and "No. 2 can" name a size of can.
+const LABEL_RE = /(?:#|\bno\.) ?$/;
 
 /** What one stretch of words adds up to. `next` is the first token after it. */
 type Quantity = { value: number; parts: number[]; next: number; dozen: "no" | "bare" | "times" };
@@ -203,24 +233,106 @@ class Reader {
     if (VAGUE.has(this.tokens[i + 1].word)) return this.isWord(i + 1, "little") && this.is(i + 2, "unit");
     return !(this.is(i + 1, "word") && this.is(i + 2, "fraction", "mixed") && !this.isSize(this.tokens[i + 2].end));
   }
+
+  /** The unit of the quantity in tokens `from` to `next`: "15 oz", "half a box", "a cup and a half". */
+  private unitOf(from: number, next: number): { units: string[]; at: number } | null {
+    for (let i = from; i < next; i++) {
+      if (this.tokens[i].kind === "unit") return { units: [canonUnit(this.tokens[i].word)!], at: i };
+    }
+    let at = this.isWord(next, "of") ? next + 1 : next;
+    if (this.is(at, "a") || this.isWord(at, "the")) at++;
+    if (!this.touches(at)) return null;
+    const { kind, word } = this.tokens[at];
+    if (["fl", "fluid"].includes(word) && at + 1 < this.tokens.length && /^[\s.-]*$/.test(this.gap(at + 1)) && canonUnit(this.tokens[at + 1].word) === "oz") {
+      return { units: ["fl oz", "oz"], at: at + 1 };
+    }
+    // "2 quart-size jars" are two jars.
+    if (/^[\s-]sized?\b/.test(this.text.slice(this.tokens[at].end))) return null;
+    return kind === "unit" ? { units: [canonUnit(word)!], at } : null;
+  }
+
+  /** "bag" in "1 lb bag" or "1 lb. bag", for the unit at `i`. */
+  private containerAfter(i: number): Measure["container"] {
+    if (i + 1 >= this.tokens.length || !/^[\s.-]*$/.test(this.gap(i + 1))) return null;
+    const { kind, word } = this.tokens[i + 1];
+    const unit = kind === "unit" ? canonUnit(word)! : null;
+    return unit !== null && isSizeOf(canonUnit(this.tokens[i].word)!, unit) ? { unit, plural: word.endsWith("s") } : null;
+  }
+
+  measures(): Measures {
+    const { text, tokens } = this;
+    const numbers: Measure[] = [];
+    const used = new Set<number>();
+    // The last quantity, and where it ends together with its unit.
+    let last: { measure: Measure; end: number } | null = null;
+
+    for (let i = 0; i < tokens.length; ) {
+      const isLabel = !this.tokens[i].word && LABEL_RE.test(text.slice(0, tokens[i].start));
+      const q = isLabel ? null : this.quantity(i);
+      const implied = !q && numbers.length === 0 && this.isOne(i);
+      if (!q && !implied) {
+        i++;
+        continue;
+      }
+      const next = q?.next ?? i + 1;
+      const { start } = tokens[i];
+      const { end } = tokens[next - 1];
+      let unit = this.unitOf(i, next);
+      // In "1 15 can" nobody can tell which number counts the cans.
+      if (unit && isCount(unit.units[0]) && last?.measure.free && /^\s+$/.test(text.slice(last.end, start))) unit = null;
+      if (unit) used.add(unit.at);
+      const before = text.slice(0, start);
+      const measure: Measure = {
+        value: q ? (this.sharesDozen(q) ? q.value * 12 : q.value) : 1,
+        units: unit?.units ?? [],
+        free: unit === null,
+        lent: [],
+        container: unit && this.containerAfter(unit.at),
+        upTo: null,
+        size: LENGTH_RE.test(text.slice(end)),
+        implied,
+        bracketed: before.lastIndexOf("(") > before.lastIndexOf(")"),
+        start,
+        end,
+      };
+
+      // In "three quarter-pound patties" the unit belongs to the quarter, and the three is a count.
+      const parts = q?.parts ?? [];
+      parts.forEach((value, k) => {
+        const isCount = parts.length > 1 && k === 0;
+        numbers.push(isCount ? { ...measure, value, units: [], free: true, container: null, size: false } : { ...measure, value });
+      });
+      // "4 1/2-inch slices" may be four slices, and "1 1/4-ounce package" one package.
+      const mixed = (measure.size || this.isSize(end)) && /^(\d+)[\s-]+\d+\/\d+$/.exec(text.slice(start, end));
+      if (mixed) numbers.push({ ...measure, value: Number(mixed[1]), units: [], free: true, container: null, size: false });
+      numbers.push(measure);
+
+      if (last && measure.value > last.measure.value) {
+        const gap = text.slice(last.end, start);
+        const between = /\bbetween (?:about )?$/.test(text.slice(0, last.measure.start)) && gap.trim() === "and";
+        // "1-15 oz can" is one can of 15 oz, but "14-16 oz package" is a range.
+        const isCountAndSize = gap.trim() === "-" && measure.container !== null && measure.value > 2 * last.measure.value;
+        if (between || (RANGE_RE.test(gap) && !isCountAndSize)) {
+          last.measure.upTo = measure.value;
+          if (last.measure.free) last.measure.lent = measure.units;
+        }
+      }
+      last = { measure, end: unit ? Math.max(end, tokens[unit.at].end) : end };
+      i = next;
+    }
+    const loose = tokens.flatMap((t, i) => (t.kind === "unit" && !used.has(i) ? [canonUnit(t.word)!] : []));
+    return { numbers, loose };
+  }
 }
+
+/** Every number in the text with the unit it belongs to. */
+export const measures = (text: string): Measures => new Reader(text).measures();
 
 /**
  * Every number the text can support, in the order of the text. An implied one
  * counts only before any other number: "juice of a lemon (3 tbsp)" is 1 or 3.
  */
-export function numericTokens(text: string): number[] {
-  const reader = new Reader(text);
-  const { tokens } = reader;
-  const found: number[] = [];
-  for (let i = 0; i < tokens.length; ) {
-    const q = reader.quantity(i);
-    if (q) found.push(...q.parts, reader.sharesDozen(q) ? q.value * 12 : q.value);
-    else if (found.length === 0 && reader.isOne(i)) found.push(1);
-    i = q?.next ?? i + 1;
-  }
-  return [...new Set(found)];
-}
+export const numericTokens = (text: string): number[] => [...new Set(measures(text).numbers.map((m) => m.value))];
 
 /** Does the text open with a stated quantity, such as "half a lemon"? "a pinch" only implies one. */
 export function startsWithQuantity(text: string): boolean {

@@ -2,6 +2,7 @@ import { findQuote } from "@/core/checker";
 import type { Fault } from "@/core/faults";
 import { locateAll, overlaps, type Span } from "@/core/locate";
 import { formatAmount, scaleIngredient } from "@/core/scale";
+import { canonUnit } from "@/core/units";
 import type { AttemptLog, CheckedIngredient, Ingredient, NeedsLook, ParseResult, RuleFailure, RuleId, Servings, Target, Usage } from "@/core/schema";
 
 // What the page says about a result. Plain functions, so they can be tested
@@ -161,6 +162,7 @@ const PLAIN: Record<RuleId, string> = {
   UNIT_UNKNOWN: "The unit is not a real unit.",
   UNIT_NOT_IN_TEXT: "The unit is not in the quoted words.",
   UNIT_WITHOUT_AMOUNT: "There is a unit but no amount.",
+  AMOUNT_UNIT_MISMATCH: "The amount and the unit do not belong together in the quoted words.",
   NAME_INVALID: "The name is more than just the food.",
   ALTERNATIVE_INVALID: "The alternative does not match the recipe.",
   SERVINGS_SOURCE: "The servings do not match the recipe.",
@@ -168,13 +170,29 @@ const PLAIN: Record<RuleId, string> = {
   NOT_RETURNED: "The AI did not send back a corrected entry.",
   NO_USABLE_OUTPUT: "The AI’s answer could not be used.",
   NAME_NOT_IN_TEXT: "The name is not in the quoted words.",
+  AMOUNT_UNIT_UNSURE: "More than one number in the quoted words could go with the unit.",
+  UNIT_UNCLEAR: "The recipe is in capitals, so “T” was read as a tablespoon. It could be a teaspoon.",
   WILL_NOT_SCALE: "No amount in the recipe, so this will not scale.",
 };
 
 export const plainFailures = (failures: RuleFailure[]): string[] => [...new Set(failures.map((f) => PLAIN[f.rule]))];
 
-/** The amount already says "not given", so only the name is worth a second look. */
-export const checkName = (ing: CheckedIngredient) => ing.warnings.some((w) => w.rule === "NAME_NOT_IN_TEXT");
+/** Warnings that ask the cook to look. An amount that is not given already says so in its row. */
+const TO_CHECK = { AMOUNT_UNIT_UNSURE: "amount", UNIT_UNCLEAR: "unit", NAME_NOT_IN_TEXT: "name" } as const;
+type ToCheck = keyof typeof TO_CHECK;
+const isToCheck = (rule: RuleId): rule is ToCheck => Object.hasOwn(TO_CHECK, rule);
+
+/** What to check in an entry that passed: "amount", "unit" or "name", and why. */
+export const checksOf = (ing: CheckedIngredient): { what: string; why: string }[] =>
+  ing.warnings.flatMap(({ rule }) =>
+    isToCheck(rule) ? [{ what: TO_CHECK[rule], why: rule === "NAME_NOT_IN_TEXT" ? `The name “${ing.name}” is not in the quoted words.` : PLAIN[rule] }] : [],
+  );
+
+/** Units as a cook writes them. The capital sets a tablespoon apart from a teaspoon. */
+export function unitLabel(unit: string | null): string | null {
+  const standard = unit === null ? null : (canonUnit(unit) ?? unit);
+  return standard === "tbsp" ? "Tbsp" : standard;
+}
 
 /**
  * What failed on a try, in plain words. When the answer could not be used,
@@ -222,8 +240,10 @@ export function outcomeText(result: ParseResult, rows: Row[]): string {
 
   if (servingsLook) sentences.push("The servings need a look.");
   else if (failedOn(result, "servings").length > 0) sentences.push(`Servings fixed on try ${Math.max(...failedOn(result, "servings")) + 1}.`);
-  const names = passed.filter((r) => checkName(r.ing)).length;
-  if (names > 0) sentences.push(`${count(names, "name", "names")} to check.`);
+  for (const what of Object.values(TO_CHECK)) {
+    const n = passed.filter((r) => checksOf(r.ing).some((c) => c.what === what)).length;
+    if (n > 0) sentences.push(`${count(n, what, `${what}s`)} to check.`);
+  }
   return sentences.join(" ");
 }
 

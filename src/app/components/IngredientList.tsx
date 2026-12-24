@@ -1,6 +1,6 @@
 import { formatQuantity } from "@/core/scale";
 import type { ParseResult } from "@/core/schema";
-import { checkName, pastFailures, scaledText, type PassedRow, type Row, type Scale } from "../view";
+import { checksOf, pastFailures, scaledText, unitLabel, type PassedRow, type Row, type Scale } from "../view";
 import styles from "./IngredientList.module.css";
 import { Icon, onJump, Quote, RowLetter, type Links } from "./ui";
 import ui from "./ui.module.css";
@@ -81,6 +81,8 @@ function Passed({ row, result, scale }: { row: PassedRow; result: ParseResult; s
   const scaled = scale && scaledText(ing, scale);
   const written = formatQuantity(ing.amount, ing.amount_max, null);
   const past = pastFailures(result, row);
+  const checks = checksOf(ing);
+  const toCheck = checks.length > 0 && `, check the ${checks.map((c) => c.what).join(" and the ")}`;
   return (
     <>
       <div className={styles.amount}>
@@ -88,9 +90,9 @@ function Passed({ row, result, scale }: { row: PassedRow; result: ParseResult; s
           <span className={ui.muted}>{scale ? "not scaled" : "not given"}</span>
         ) : (
           <>
-            <span className={scaled ? `${styles.number} ${styles.scaled}` : styles.number}>{scaled?.amount ?? written}</span> {ing.unit}
+            <span className={scaled ? `${styles.number} ${styles.scaled}` : styles.number}>{scaled?.amount ?? written}</span> {unitLabel(ing.unit)}
             {scaled && (
-              <span className={`${styles.was} ${ui.small} ${ui.muted}`}>was {formatQuantity(ing.amount, ing.amount_max, ing.unit)}</span>
+              <span className={`${styles.was} ${ui.small} ${ui.muted}`}>was {formatQuantity(ing.amount, ing.amount_max, unitLabel(ing.unit))}</span>
             )}
           </>
         )}
@@ -101,14 +103,14 @@ function Passed({ row, result, scale }: { row: PassedRow; result: ParseResult; s
       </div>
       <div className={styles.check}>
         {past.length > 0 ? (
-          <span className={styles.fixed}>Fixed on try {ing.passedOn}</span>
+          <span className={styles.fixed}>Fixed on try {ing.passedOn}{toCheck}</span>
         ) : (
           <span className={ui.muted}>
             <span className={styles.tick}>
               <Icon name="check" />
             </span>{" "}
             Passed{ing.passedOn > 1 && ` on try ${ing.passedOn}`}
-            {checkName(ing) && ", check the name"}
+            {toCheck}
           </span>
         )}
       </div>
@@ -122,7 +124,7 @@ function Passed({ row, result, scale }: { row: PassedRow; result: ParseResult; s
                 <span className={ui.muted}>not scaled</span>
               ) : (
                 <span className={styles.scaledWords}>
-                  scaled: {scaled.alternative} {ing.alternative.unit}
+                  scaled: {scaled.alternative} {unitLabel(ing.alternative.unit)}
                 </span>
               )}
             </>
@@ -134,7 +136,11 @@ function Passed({ row, result, scale }: { row: PassedRow; result: ParseResult; s
           Try {p.attempt} failed: {p.text}
         </div>
       ))}
-      {checkName(ing) && <div className={`${styles.detail} ${ui.small}`}>The name “{ing.name}” is not in the quoted words.</div>}
+      {checks.map((c) => (
+        <div key={c.what} className={`${styles.detail} ${ui.small}`}>
+          {c.why}
+        </div>
+      ))}
     </>
   );
 }

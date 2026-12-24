@@ -7,7 +7,7 @@ import { ExtractionSchema, type RuleFailure, type RuleId } from "../src/core/sch
 
 const EVERY_RULE: RuleId[] = [
   "SOURCE_NOT_FOUND", "SOURCE_DUPLICATE", "AMOUNT_INVALID", "AMOUNT_NOT_IN_TEXT", "AMOUNT_MISSING", "UNIT_UNKNOWN",
-  "UNIT_NOT_IN_TEXT", "UNIT_WITHOUT_AMOUNT", "NAME_INVALID", "ALTERNATIVE_INVALID", "SERVINGS_SOURCE",
+  "UNIT_NOT_IN_TEXT", "UNIT_WITHOUT_AMOUNT", "AMOUNT_UNIT_MISMATCH", "NAME_INVALID", "ALTERNATIVE_INVALID", "SERVINGS_SOURCE",
 ];
 
 const recipe = SAMPLES.find((s) => s.id === "chili")!.text;

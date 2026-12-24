@@ -41,7 +41,7 @@ Ingredients: one entry per food, in recipe order, with index counting from 0.
 - name: only the food, lowercase, without quantity, size or preparation.
 - amount: the quantity as a number, with fractions converted (2 3/4 is 2.75). Use null when the recipe gives no quantity. Never invent one.
 - amount_max: the upper end of a range ("4-5 plums" has amount 4 and amount_max 5), otherwise null.
-- unit: one of ${UNIT_NAMES.join(", ")}. Use null when things are only counted ("3 plums"). Never convert units.
+- unit: one of ${UNIT_NAMES.join(", ")}. Use null when things are only counted ("3 plums"). Never convert units. A lone capital "T" is tbsp and a lone lowercase "t" is tsp.
 - note: preparation, package size, warnings, and phrases such as "as needed". Otherwise null.
 - alternative: a different quantity or a substitute that the recipe offers. text is the exact words, and amount and unit belong to the alternative. If its unit is left out because it is the same, repeat the unit. A warning against something ("NOT margarine") is a note, not an alternative.
 - source_text: the exact characters of the recipe that this entry comes from, with the quantity, the notes and the alternative. Copy it. Do not fix spelling, spacing or punctuation.
@@ -58,7 +58,7 @@ Servings:
 - value: how many people it serves, or the lower end of a range, with max as the upper end.
 - yield: when the recipe says how many items it makes ("makes 20 cookies" is amount 20, unit "cookies", spelled as in the recipe). Then value and max are null.
 - approximate: true for "about" and similar words.
-- source_text: the exact words of the recipe.
+- source_text: the exact words of the recipe that say how many it serves or makes. A count of an ingredient ("3 plums") is not a number of servings.
 - When the recipe does not say, every field is null and approximate is false. Never estimate.`;
 
 const extractPrompt = (recipe: string, errors: string[]) =>

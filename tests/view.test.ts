@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  isInRecipe, letterAt, outcomeText, parseCount, pastFailures, plantedText, rowsOf, scaledText, segmentsOf, servingsMode, targetName, tokenStats, type PassedRow,
+  checksOf, isInRecipe, letterAt, outcomeText, parseCount, pastFailures, plantedText, rowsOf, scaledText, segmentsOf, servingsMode, targetName, tokenStats, unitLabel, type PassedRow,
 } from "../src/app/view";
 import type { AttemptLog, CheckedIngredient, NeedsLook, ParseResult, RuleId, Target } from "../src/core/schema";
 import { ingredient, servings } from "./helpers";
@@ -121,6 +121,12 @@ describe("outcomeText", () => {
     expect(outcome(r)).toBe("4 ingredients. 2 passed, 1 fixed on try 2, 1 needs a look. 1 name to check.");
     expect(pastFailures(r, rowsOf(r)[1] as PassedRow)).toEqual([{ attempt: 1, text: "The unit is not a real unit." }]);
   });
+  it("counts amounts and units to check", () => {
+    const warned = (index: number, rule: RuleId) => passed(index, { warnings: errors(index, rule).failures });
+    const r = result({ ingredients: [warned(0, "AMOUNT_UNIT_UNSURE"), warned(1, "UNIT_UNCLEAR"), warned(2, "UNIT_UNCLEAR"), warned(3, "WILL_NOT_SCALE")] });
+    expect(outcome(r)).toBe("4 ingredients. All passed on the first try. 1 amount to check. 2 units to check.");
+    expect(r.ingredients.map((ing) => checksOf(ing).map((c) => c.what))).toEqual([["amount"], ["unit"], ["unit"], []]);
+  });
   it("does not repeat an old failure for a try whose answer could not be used", () => {
     const attempts = [attempt(1, [errors(0)]), attempt(2, [errors(0)], { stopReason: "max_tokens" }), attempt(3)];
     const r = result({ ingredients: [passed(0, { passedOn: 3 })], attempts });
@@ -142,4 +148,9 @@ it("says when an error was planted", () => {
   expect(plantedText(result({ attempts: [attempt(1, [], { faultInjected: "unit" })] }))).toBe(
     "Test mode: an error was planted in the first ingredient (a fake unit).",
   );
+});
+
+it("shows a tablespoon with a capital, however it was written", () => {
+  for (const unit of ["tbsp", "T", "tablespoons", "TBSP"]) expect(unitLabel(unit)).toBe("Tbsp");
+  expect(["t", "tsp", "lbs", "smidgen", null].map(unitLabel)).toEqual(["tsp", "tsp", "lb", "smidgen", null]);
 });
