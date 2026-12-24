@@ -75,10 +75,10 @@ If the recipe doesn't say how many it serves, the page asks and keeps scaling of
 |---|---|---|
 | Passes first time, prompt cached | $0.005 to $0.007 | $0.0003 to $0.0006 |
 | Passes first time, first call after a quiet spell | about $0.011 | $0.0005 to $0.0009 |
-| One retry | about $0.010 to $0.011 | about $0.0007 |
-| Two retries, ends on "needs a look" | about $0.014 | about $0.0008 |
+| One retry | $0.009 to $0.015 | $0.0004 to $0.0009 |
+| Two retries, ends on "needs a look" | $0.011 to $0.021 | $0.0008 to $0.0010 |
 
-The rules for the AI are the same for every recipe, so the API caches them for a few minutes and charges less for them. The retry rows are averages of eval runs with planted errors. A longer recipe costs more.
+The rules for the AI are the same for every recipe, so the API caches them for a few minutes and charges less for them. The retry rows come from eval runs, some with planted errors, and from a few messier recipes. Their upper ends are runs where little or nothing was cached. A longer recipe costs more.
 
 ## Eval result
 
