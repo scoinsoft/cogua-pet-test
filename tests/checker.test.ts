@@ -273,6 +273,31 @@ describe("alternatives", () => {
 });
 
 describe("duplicates", () => {
+  const shared = (name: string, index: number, source_text = "salt and pepper to taste") =>
+    ingredient({ name, index, amount: null, unit: null, source_text });
+
+  it.each([
+    ["salt and pepper to taste", "salt", "pepper"],
+    ["Salt & Pepper, to taste.", "pepper", "salt"],
+    ["sea salt and black pepper", "sea salt", "black pepper"],
+    ["basil and mint", "basil", "mint"],
+  ])("permits two named foods in %s, even across retries", (quote, left, right) => {
+    const a = shared(left, 0, quote);
+    const b = shared(right, 1, quote.toUpperCase());
+    expect(checkDuplicates([a, b]).size).toBe(0);
+    expect(checkDuplicates([b], [a]).size).toBe(0);
+  });
+
+  it("flags a second salt without implicating pepper", () => {
+    const rows = [shared("salt", 0), shared("pepper", 1), shared("Salt", 2)];
+    expect([...checkDuplicates(rows).keys()]).toEqual([0, 2]);
+  });
+
+  it.each(["salt or pepper", "1 tsp salt and pepper", "salt and peppercorns", "salt and thyme"])(
+    "does not excuse a shared quote for salt and pepper in %s",
+    (quote) => expect(checkDuplicates([shared("salt", 0, quote), shared("pepper", 1, quote)]).size).toBe(2),
+  );
+
   const zest = ingredient({ index: 3, name: "lemon zest", source_text: "zest of 1 lemon plus the juice" });
   const juice = { ...zest, index: 4, name: "lemon juice" };
   it("reports both entries that quote the same text", () => {

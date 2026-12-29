@@ -58,7 +58,7 @@ The output format sent to the API already guarantees the shape: every field is t
 | "t" is a teaspoon and "T" is a tablespoon | "tbsp" for "1 t salt" |
 | The name is only a food | "15 oz kidney beans" |
 | The alternative follows the same rules | 5.5 for "1 1/2 tsp jarred" |
-| No text is used for two entries | lemon zest and lemon juice, both from one phrase |
+| A shared quote must name two distinct foods joined by “and” or “&” | counting the zest and juice of one lemon as two separate lemons |
 | Servings are quoted from words that say so, never guessed | "serves 4" when the recipe only says "4 eggs" |
 
 When the checker cannot tell, the entry passes with a mark: "check the amount" for "1 15 can beans", where either number could count the cans, and "check the unit" for a "T" in a recipe that is all capitals.
@@ -110,7 +110,7 @@ The summary starts with a result, `ok` or `FAIL`, and counts what is right, wron
 
 **Why Sonnet is the default:** Haiku costs 13 to 19 times less, but in 8 of the 10 earlier runs it read "half a box of spaghetti (8oz)" as half a box instead of 8 oz. Both are in the text, so the checker still accepts the answer and nobody is warned. It read this right in the latest run, but one run does not show that the mistake is gone. It also shortens a name now and then, such as "crushed tomatoes" to "tomatoes".
 
-Three short recipes are a small test. They show that the known traps are handled, not that every recipe will be. On messier text the checker did find real mistakes. For "salt and pepper to taste" the AI used the same quote for both, and fixed it on the second try.
+Three short recipes are a small test. They show that the known traps are handled, not that every recipe will be. An earlier version rejected two rows quoting "salt and pepper to taste". The checker now accepts the shared phrase for salt and pepper. Both remain separate, unscaled ingredients. A second salt row using the same quote still triggers a duplicate check.
 
 ## How I'd cap AI spend
 

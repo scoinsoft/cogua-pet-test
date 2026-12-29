@@ -1,10 +1,9 @@
 import { maxUsdPerRecipe, recipeId, recordSpend } from "./budget";
-import { canonicalise, checkDuplicates, checkIngredient, checkServings, isError } from "./checker";
+import { canonicalise, checkDuplicates, checkIngredient, checkServings, isDuplicateSource, isError } from "./checker";
 import { claude, isApiError, type RecipeModel, type RepairItem, type Reply } from "./claude";
 import { injectFault, type Fault } from "./faults";
 import { MAX_RETRIES } from "./limits";
 import { DEFAULT_MODEL } from "./models";
-import { norm } from "./normalize";
 import { costUsd, NO_USAGE } from "./pricing";
 import {
   NO_SERVINGS,
@@ -106,7 +105,7 @@ export async function parseRecipe(recipe: string, options: ParseOptions = {}): P
       // Dropping an entry is only safe while its twin is still here, or the
       // model could make a hard ingredient disappear.
       const others = [...accepted.values(), ...[...pending.values()].map((p) => p.ing)];
-      const hasTwin = others.some((o) => o.index !== index && norm(o.source_text) === norm(entry.ing.source_text));
+      const hasTwin = others.some((o) => o.index !== index && isDuplicateSource(entry.ing, o));
       if (hasTwin) {
         pending.delete(index);
         notes.push(`merged entry ${index} (${entry.ing.name}) into its duplicate`);

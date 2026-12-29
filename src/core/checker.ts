@@ -339,14 +339,29 @@ export function checkIngredient(ing: Ingredient, recipe: string): RuleFailure[] 
 }
 
 /**
- * Failures for entries of `pending` that quote the same text as another entry.
- * Both sides are reported, because the model has to see both to merge them.
+ * A shared quote can name two separate foods, as in "salt and pepper to taste".
+ * Require a whole name on each side. Quantities, alternatives and parts of a
+ * single food ("zest of 1 lemon plus the juice") still need their usual checks.
+ * Use the same rule before allowing a repair to remove an entry.
  */
+export function isDuplicateSource(a: Ingredient, b: Ingredient): boolean {
+  const quote = norm(a.source_text);
+  if (quote !== norm(b.source_text)) return false;
+  const first = norm(a.name);
+  const second = norm(b.name);
+  if (!first || !second || first === second) return true;
+
+  const pair = quote.replace(/[.,;:!]+$/, "").replace(/,? (?:to taste|as needed|as desired)$/, "");
+  const foods = pair.split(/ and |&/).map((food) => food.trim());
+  return !(foods.length === 2 && foods.includes(first) && foods.includes(second));
+}
+
+/** Report both sides of a conflicting quote so the model can resolve it. */
 export function checkDuplicates(pending: Ingredient[], accepted: Ingredient[] = []): Map<number, RuleFailure> {
   const failures = new Map<number, RuleFailure>();
   const all = [...accepted, ...pending];
   for (const ing of pending) {
-    const twins = all.filter((o) => o !== ing && norm(o.source_text) === norm(ing.source_text));
+    const twins = all.filter((o) => o !== ing && isDuplicateSource(ing, o));
     if (twins.length === 0) continue;
     failures.set(
       ing.index,
