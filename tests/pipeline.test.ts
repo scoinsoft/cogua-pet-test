@@ -112,6 +112,41 @@ describe("retry loop", () => {
 });
 
 describe("duplicates", () => {
+  const source_text = "salt and pepper to taste";
+  const salt = ingredient({ name: "salt", amount: null, unit: null, note: "to taste", source_text });
+  const pepper = { ...salt, index: 1, name: "pepper" };
+
+  it("accepts both seasonings on the first try and keeps the shared instruction", async () => {
+    const { model, calls } = script([extraction([salt, pepper], servings())]);
+    const result = await parseRecipe(source_text, { model, maxUsd: 1, log: () => {} });
+    expect(calls).toHaveLength(1);
+    expect(result.ingredients).toMatchObject([salt, pepper]);
+    expect(result.needsLook).toEqual([]);
+  });
+
+  it("retries only parsley when the seasonings share a quote", async () => {
+    const parsley = ingredient({ index: 2, name: "parsley", amount: null, unit: "handful", source_text: "a handful of parsley" });
+    const { model, calls } = script([
+      extraction([salt, pepper, parsley], servings()),
+      repair({ fixes: [{ ...parsley, amount: 1 }] }),
+    ]);
+    const result = await parseRecipe(source_text + ", " + parsley.source_text, { model, maxUsd: 1, log: () => {} });
+    expect(calls[1]).toMatchObject({ kind: "repair", input: [{ target: 2 }] });
+    expect(result.ingredients.map((i) => [i.name, i.passedOn])).toEqual([["salt", 1], ["pepper", 1], ["parsley", 2]]);
+    expect(result.needsLook).toEqual([]);
+  });
+
+  it("does not let a repair merge pepper into salt when only the amount failed", async () => {
+    const { model } = script([
+      extraction([salt, { ...pepper, amount: 2 }], servings()),
+      repair({ merged_away: [1] }),
+      repair({ fixes: [pepper] }),
+    ]);
+    const result = await parseRecipe(source_text, { model, maxUsd: 1, log: () => {} });
+    expect(result.attempts[1].notes).toContain("refused to drop entry 1 (pepper)");
+    expect(result.ingredients).toMatchObject([salt, pepper]);
+  });
+
   const zest = ingredient({ index: 0, name: "lemon zest", amount: 1, unit: null, source_text: "zest of 1 lemon plus the juice" });
   const juice = { ...zest, index: 1, name: "lemon juice" };
   it("lets the model merge two entries into one", async () => {

@@ -50,6 +50,7 @@ How to read common cases:
 - A package with a size, "2 (400 g) jars olives": the package is the unit and the size is a note. amount 2, unit jar, note "400 g".
 - A vague container with an exact measure, "roughly a third of a bag of rice (150g)": use the exact measure. amount 150, unit g.
 - "a dash of X" is amount 1, unit dash.
+- Distinct foods with a shared instruction, "salt and pepper to taste": two entries, both quoting that phrase, with note "to taste" and no amount or unit. Only include foods that are present.
 - Parts of one food, "the peel and pulp of 2 oranges": one entry. name orange, amount 2, unit null, note "peel and pulp".
 
 not_ingredients: foods that the author removed or advises against, and steps or times that contain numbers.
